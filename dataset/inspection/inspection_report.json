@@ -1,0 +1,140 @@
+{
+  "generated_at_utc": "2026-12-28T07:20:45.034313+00:00",
+  "source_path": "C:\\Surendhar\\Emotion based selfie analyzer\\dataset",
+  "source_type": "directory",
+  "original_dataset_modified": false,
+  "summary": {
+    "total_images": 35887,
+    "train_images": 28709,
+    "test_images": 7178,
+    "total_corrupted_images": 0,
+    "train_test_classes_match": true,
+    "verified_classes": [
+      "angry",
+      "disgust",
+      "fear",
+      "happy",
+      "neutral",
+      "sad",
+      "surprise"
+    ],
+    "expected_classes": [
+      "angry",
+      "disgust",
+      "fear",
+      "happy",
+      "neutral",
+      "sad",
+      "surprise"
+    ],
+    "matches_expected_class_names": true
+  },
+  "splits": {
+    "train": {
+      "total_images": 28709,
+      "num_classes": 7,
+      "classes": [
+        "angry",
+        "disgust",
+        "fear",
+        "happy",
+        "neutral",
+        "sad",
+        "surprise"
+      ],
+      "class_counts": {
+        "angry": 3995,
+        "disgust": 436,
+        "fear": 4097,
+        "happy": 7215,
+        "neutral": 4965,
+        "sad": 4830,
+        "surprise": 3171
+      },
+      "class_percentages": {
+        "angry": 13.92,
+        "disgust": 1.52,
+        "fear": 14.27,
+        "happy": 25.13,
+        "neutral": 17.29,
+        "sad": 16.82,
+        "surprise": 11.05
+      },
+      "majority_class": {
+        "name": "happy",
+        "count": 7215
+      },
+      "minority_class": {
+        "name": "disgust",
+        "count": 436
+      },
+      "imbalance_ratio_max_to_min": 16.55,
+      "corrupted_count": 0,
+      "corrupted_samples": [],
+      "dimensions": {
+        "48x48": 28709
+      },
+      "formats": {
+        "JPEG": 28709
+      },
+      "color_modes": {
+        "L": 28709
+      },
+      "exact_duplicate_groups": 1035,
+      "exact_duplicate_extra_images": 1236
+    },
+    "test": {
+      "total_images": 7178,
+      "num_classes": 7,
+      "classes": [
+        "angry",
+        "disgust",
+        "fear",
+        "happy",
+        "neutral",
+        "sad",
+        "surprise"
+      ],
+      "class_counts": {
+        "angry": 958,
+        "disgust": 111,
+        "fear": 1024,
+        "happy": 1774,
+        "neutral": 1233,
+        "sad": 1247,
+        "surprise": 831
+      },
+      "class_percentages": {
+        "angry": 13.35,
+        "disgust": 1.55,
+        "fear": 14.27,
+        "happy": 24.71,
+        "neutral": 17.18,
+        "sad": 17.37,
+        "surprise": 11.58
+      },
+      "majority_class": {
+        "name": "happy",
+        "count": 1774
+      },
+      "minority_class": {
+        "name": "disgust",
+        "count": 111
+      },
+      "imbalance_ratio_max_to_min": 15.98,
+      "corrupted_count": 0,
+      "corrupted_samples": [],
+      "dimensions": {
+        "48x48": 7178
+      },
+      "formats": {
+        "JPEG": 7178
+      },
+      "color_modes": {
+        "L": 7178
+      },
+      "exact_duplicate_groups": 81,
+      "exact_duplicate_extra_images": 86
+    }
+  }
+}

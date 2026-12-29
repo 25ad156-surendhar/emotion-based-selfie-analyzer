@@ -308,6 +308,11 @@ h1, h2, h3, h4 {
   margin-bottom: 20px;
 }
 
+.alert[hidden],
+[hidden] {
+  display: none !important;
+}
+
 .alert {
   display: flex;
   align-items: flex-start;

@@ -23,11 +23,13 @@ dataset/train/
 dataset/test/
 dataset/*.zip
 
-# Generated Dataset Splits & Inspection Artifacts (regenerate locally)
+# Generated Dataset Splits & Inspection Artifacts (commit only tiny summary JSONs for live status)
 dataset/splits/*
 !dataset/splits/.gitkeep
+!dataset/splits/split_summary.json
 dataset/inspection/*
 !dataset/inspection/.gitkeep
+!dataset/inspection/inspection_report.json
 
 # Trained Models (include only the compact inference artifacts needed for deployment)
 models/*
