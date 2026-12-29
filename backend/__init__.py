@@ -1,0 +1,236 @@
+"""
+Backend Flask application factory.
+
+Wires together:
+- Landing page, authentication (MySQL + Werkzeug hashing + Flask sessions + CSRF),
+  protected user dashboard, profile management, and quick-analysis status page.
+- `/api/health` returning real filesystem status (no fake predictions or accuracies).
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from pathlib import Path
+import socket
+
+from flask import Flask, g, jsonify, render_template, send_from_directory, session
+
+from backend.routes.analyzer import analyzer_bp
+from backend.routes.assistant import assistant_bp
+from backend.routes.auth import auth_bp
+from backend.routes.dashboard import dashboard_bp
+from backend.routes.main import main_bp
+from backend.services.auth_service import get_user_by_id
+from backend.services.db import DatabaseUnavailableError
+from backend.utils.security import USER_SESSION_KEY, generate_csrf_token
+from config import Config, get_config
+
+
+def _detect_lan_ip() -> str | None:
+    """Best-effort local Wi-Fi/LAN IPv4 detection with zero network traffic."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("10.255.255.255", 1))
+        ip = sock.getsockname()[0]
+        if ip and not ip.startswith("127.") and not ip.startswith("169.254."):
+            return ip
+    except OSError:
+        return None
+    finally:
+        sock.close()
+    return None
+
+
+def create_app(config_class: type[Config] | None = None) -> Flask:
+    """Create and configure the Flask application instance."""
+    cfg = config_class or get_config()
+    cfg.ensure_runtime_dirs()
+
+    app = Flask(
+        __name__,
+        template_folder=str(cfg.TEMPLATE_FOLDER),
+        static_folder=str(cfg.STATIC_FOLDER),
+    )
+    app.config.from_object(cfg)
+    app.permanent_session_lifetime = timedelta(hours=cfg.PERMANENT_SESSION_LIFETIME_HOURS)
+
+    # Register blueprints
+    app.register_blueprint(main_bp)
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(dashboard_bp)
+    app.register_blueprint(analyzer_bp)
+    app.register_blueprint(assistant_bp)
+
+    @app.before_request
+    def load_logged_in_user():
+        g.current_user = None
+        g.db_unavailable = False
+        user_id = session.get(USER_SESSION_KEY)
+        if user_id is None:
+            return
+        try:
+            user = get_user_by_id(int(user_id))
+        except DatabaseUnavailableError:
+            # Do NOT destroy the user's session during a transient MySQL outage.
+            g.db_unavailable = True
+            return
+        except (ValueError, TypeError):
+            session.pop(USER_SESSION_KEY, None)
+            return
+        if user is None:
+            session.pop(USER_SESSION_KEY, None)
+        else:
+            g.current_user = user
+
+    lan_ip = _detect_lan_ip()
+    share_lan_url = f"http://{lan_ip}:{cfg.PORT}" if lan_ip else None
+
+    @app.context_processor
+    def inject_globals():
+        return {
+            "app_name": cfg.APP_NAME,
+            "current_user": g.get("current_user"),
+            "csrf_token": generate_csrf_token,
+            "share_lan_url": share_lan_url,
+        }
+
+    @app.after_request
+    def apply_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        return response
+
+    @app.get("/manifest.json")
+    def pwa_manifest():
+        return send_from_directory(
+            str(cfg.STATIC_FOLDER),
+            "manifest.json",
+            mimetype="application/manifest+json",
+        )
+
+    @app.get("/sw.js")
+    def pwa_service_worker():
+        response = send_from_directory(
+            str(cfg.STATIC_FOLDER),
+            "sw.js",
+            mimetype="application/javascript",
+        )
+        response.headers["Service-Worker-Allowed"] = "/"
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    @app.get("/favicon.ico")
+    def favicon():
+        return send_from_directory(
+            str(cfg.STATIC_FOLDER / "images"),
+            "icon-192.png",
+            mimetype="image/png",
+        )
+
+    @app.get("/api/health")
+    def health_check():
+        dataset_dir = Path(cfg.DATASET_DIR)
+        raw_dir = Path(cfg.DATASET_RAW_DIR)
+        extracted_ready = (dataset_dir / "train").is_dir() and (dataset_dir / "test").is_dir()
+        raw_entries = (
+            [p.name for p in raw_dir.iterdir() if p.name != ".gitkeep"]
+            if raw_dir.exists()
+            else []
+        )
+        inspection_report = Path(cfg.DATASET_INSPECTION_DIR) / "inspection_report.json"
+        split_manifest = Path(cfg.DATASET_SPLITS_DIR) / "split_summary.json"
+        model_path = Path(cfg.MODEL_PATH)
+
+        return jsonify(
+            {
+                "status": "ok",
+                "app_name": cfg.APP_NAME,
+                "environment": cfg.FLASK_ENV,
+                "dataset": {
+                    "extracted_train_test_present": extracted_ready,
+                    "raw_dir_has_files": len(raw_entries) > 0,
+                    "raw_entries_count": len(raw_entries),
+                    "inspection_report_exists": inspection_report.exists(),
+                    "validation_split_exists": split_manifest.exists(),
+                },
+                "model": {
+                    "trained_model_exists": model_path.exists(),
+                    "expected_model_path": str(model_path.relative_to(cfg.BASE_DIR)),
+                },
+                "database": {
+                    "engine": cfg.DB_ENGINE,
+                    "sqlite_path": str(cfg.SQLITE_PATH) if cfg.DB_ENGINE == "sqlite" else None,
+                    "configured_host": cfg.DB_HOST if cfg.DB_ENGINE == "mysql" else None,
+                    "configured_port": cfg.DB_PORT if cfg.DB_ENGINE == "mysql" else None,
+                    "configured_database": cfg.DB_NAME if cfg.DB_ENGINE == "mysql" else None,
+                },
+            }
+        )
+
+    @app.errorhandler(400)
+    def handle_bad_request(error):
+        return (
+            render_template(
+                "error.html",
+                code=400,
+                title="Invalid Request",
+                message=getattr(error, "description", "The request could not be processed."),
+            ),
+            400,
+        )
+
+    @app.errorhandler(404)
+    def handle_not_found(_error):
+        return (
+            render_template(
+                "error.html",
+                code=404,
+                title="Page Not Found",
+                message="The page you requested does not exist or has moved.",
+            ),
+            404,
+        )
+
+    @app.errorhandler(413)
+    def handle_too_large(_error):
+        limit_mb = cfg.MAX_CONTENT_LENGTH_MB
+        return (
+            render_template(
+                "error.html",
+                code=413,
+                title="File Too Large",
+                message=f"The uploaded image exceeds the maximum allowed size of {limit_mb} MB.",
+            ),
+            413,
+        )
+
+    @app.errorhandler(503)
+    def handle_service_unavailable(error):
+        return (
+            render_template(
+                "error.html",
+                code=503,
+                title="Service Temporarily Unavailable",
+                message=getattr(
+                    error,
+                    "description",
+                    "A required service (MySQL database or trained ML model) is currently unavailable.",
+                ),
+            ),
+            503,
+        )
+
+    @app.errorhandler(500)
+    def handle_server_error(_error):
+        return (
+            render_template(
+                "error.html",
+                code=500,
+                title="Something Went Wrong",
+                message="An unexpected server error occurred. Please try again later.",
+            ),
+            500,
+        )
+
+    return app

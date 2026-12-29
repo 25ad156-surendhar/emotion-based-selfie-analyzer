@@ -1,0 +1,196 @@
+"""
+Dual-engine database connection helper (`mysql` or local `sqlite`).
+
+Reads `DB_ENGINE` from `config.py` (loaded from `.env`):
+  - `mysql`  -> connects to MySQL using `mysql-connector-python`
+  - `sqlite` -> connects to local `database/app.db` using stdlib `sqlite3`
+
+All queries MUST use parameterized placeholders (`%s`) — automatically adapted
+to `?` when running on SQLite so every query stays safe against SQL injection.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Iterator
+
+import mysql.connector
+from mysql.connector import Error as MySQLError
+
+from config import Config
+
+TIMESTAMP_COLUMNS = {
+    "created_at",
+    "updated_at",
+    "last_login_at",
+    "analyzed_at",
+    "generated_at",
+    "expires_at",
+    "used_at",
+    "trained_at",
+}
+
+
+class DatabaseUnavailableError(RuntimeError):
+    """Raised when the configured database cannot be reached or opened."""
+
+
+def is_sqlite() -> bool:
+    return Config.DB_ENGINE == "sqlite"
+
+
+def _parse_iso_datetime(value):
+    if not isinstance(value, str):
+        return value
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S"):
+        try:
+            return datetime.strptime(cleaned, fmt)
+        except ValueError:
+            continue
+    return value
+
+
+def _normalize_row(row, dictionary: bool):
+    if row is None:
+        return None
+    if dictionary:
+        out = dict(row)
+        for col in TIMESTAMP_COLUMNS:
+            if col in out and isinstance(out[col], str):
+                out[col] = _parse_iso_datetime(out[col])
+        return out
+    return tuple(row)
+
+
+def _adapt_sql_for_sqlite(sql: str) -> str:
+    return sql.replace("%s", "?")
+
+
+def _adapt_params_for_sqlite(params):
+    if params is None:
+        return ()
+    out = []
+    for p in params:
+        if isinstance(p, datetime):
+            out.append(p.strftime("%Y-%m-%d %H:%M:%S"))
+        elif hasattr(p, "isoformat") and not isinstance(p, (str, bytes)):
+            out.append(p.isoformat())
+        else:
+            out.append(p)
+    return tuple(out)
+
+
+class _SQLiteCursorAdapter:
+    """Thin adapter exposing the mysql-connector cursor interface over sqlite3."""
+
+    def __init__(self, raw_cursor: sqlite3.Cursor, dictionary: bool = True) -> None:
+        self._cursor = raw_cursor
+        self._dictionary = dictionary
+
+    @property
+    def lastrowid(self) -> int:
+        return int(self._cursor.lastrowid or 0)
+
+    @property
+    def rowcount(self) -> int:
+        return int(self._cursor.rowcount)
+
+    def execute(self, sql: str, params=None):
+        adapted_sql = _adapt_sql_for_sqlite(sql)
+        adapted_params = _adapt_params_for_sqlite(params)
+        return self._cursor.execute(adapted_sql, adapted_params)
+
+    def executemany(self, sql: str, seq_of_params):
+        adapted_sql = _adapt_sql_for_sqlite(sql)
+        adapted_seq = [_adapt_params_for_sqlite(p) for p in seq_of_params]
+        return self._cursor.executemany(adapted_sql, adapted_seq)
+
+    def fetchone(self):
+        return _normalize_row(self._cursor.fetchone(), self._dictionary)
+
+    def fetchall(self):
+        return [_normalize_row(r, self._dictionary) for r in self._cursor.fetchall()]
+
+    def close(self) -> None:
+        self._cursor.close()
+
+
+class _SQLiteConnectionAdapter:
+    """Thin adapter exposing the mysql-connector connection interface over sqlite3."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def cursor(self, dictionary: bool = True) -> _SQLiteCursorAdapter:
+        return _SQLiteCursorAdapter(self._conn.cursor(), dictionary=dictionary)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+@contextmanager
+def get_db_connection() -> Iterator:
+    """Open a connection to the configured DB engine with safe rollback & close."""
+    if is_sqlite():
+        db_path = Path(Config.SQLITE_PATH)
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        raw_conn = None
+        try:
+            raw_conn = sqlite3.connect(str(db_path), timeout=15)
+            raw_conn.row_factory = sqlite3.Row
+            raw_conn.execute("PRAGMA foreign_keys = ON;")
+            yield _SQLiteConnectionAdapter(raw_conn)
+        except sqlite3.Error as exc:
+            if raw_conn is not None:
+                raw_conn.rollback()
+            raise DatabaseUnavailableError(
+                "Unable to access the local SQLite database file."
+            ) from exc
+        finally:
+            if raw_conn is not None:
+                raw_conn.close()
+        return
+
+    conn = None
+    try:
+        conn = mysql.connector.connect(**Config.mysql_connection_params())
+        yield conn
+    except MySQLError as exc:
+        if conn is not None and conn.is_connected():
+            conn.rollback()
+        raise DatabaseUnavailableError(
+            "Unable to connect to the MySQL database. Ensure MySQL is running and "
+            "your `.env` credentials are configured."
+        ) from exc
+    finally:
+        if conn is not None and conn.is_connected():
+            conn.close()
+
+
+@contextmanager
+def get_db_cursor(dictionary: bool = True, commit: bool = False):
+    """Yield a database cursor; optionally commit on normal exit."""
+    with get_db_connection() as conn:
+        cursor = conn.cursor(dictionary=dictionary)
+        try:
+            yield cursor
+            if commit:
+                conn.commit()
+        except Exception:
+            if commit:
+                conn.rollback()
+            raise
+        finally:
+            cursor.close()

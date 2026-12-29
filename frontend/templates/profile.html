@@ -1,0 +1,242 @@
+{% extends "partials/app_shell.html" %}
+
+{% block title %}Profile — {{ app_name }}{% endblock %}
+{% block page_title %}Profile &amp; Account{% endblock %}
+
+{% block app_content %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+{% set initials = (current_user.full_name.split()[0][0] ~ (current_user.full_name.split()[-1][0] if current_user.full_name.split()|length > 1 else '')) if current_user and current_user.full_name else 'U' %}
+
+<!-- Profile Header -->
+<section class="card profile-header-card">
+  <div class="profile-identity">
+    <span class="avatar avatar-lg" aria-hidden="true">{{ initials }}</span>
+    <div>
+      <h2>{{ current_user.full_name }}</h2>
+      <p>@{{ current_user.username }} &middot; {{ current_user.email }}</p>
+    </div>
+  </div>
+
+  <form method="post" action="{{ url_for('auth.logout') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-danger-outline">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-logout"></use></svg>
+      <span>Logout</span>
+    </button>
+  </form>
+</section>
+
+<!-- Tabs -->
+<div class="tabs-bar" role="tablist" aria-label="Profile sections" data-tabs>
+  <button type="button" role="tab" id="tab-btn-info" aria-controls="tab-info"
+          aria-selected="{{ 'true' if active_tab == 'info' else 'false' }}"
+          class="tab-btn {% if active_tab == 'info' %}is-active{% endif %}"
+          data-tab-target="tab-info">
+    <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-user"></use></svg>
+    <span>User Information</span>
+  </button>
+  <button type="button" role="tab" id="tab-btn-edit" aria-controls="tab-edit"
+          aria-selected="{{ 'true' if active_tab == 'edit' else 'false' }}"
+          class="tab-btn {% if active_tab == 'edit' %}is-active{% endif %}"
+          data-tab-target="tab-edit">
+    <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-edit"></use></svg>
+    <span>Edit Profile</span>
+  </button>
+  <button type="button" role="tab" id="tab-btn-password" aria-controls="tab-password"
+          aria-selected="{{ 'true' if active_tab == 'password' else 'false' }}"
+          class="tab-btn {% if active_tab == 'password' %}is-active{% endif %}"
+          data-tab-target="tab-password">
+    <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-key"></use></svg>
+    <span>Change Password</span>
+  </button>
+</div>
+
+<!-- Tab 1: User Info -->
+<section id="tab-info" role="tabpanel" aria-labelledby="tab-btn-info"
+         class="card tab-panel {% if active_tab == 'info' %}is-active{% endif %}">
+  <div class="panel-header">
+    <h3>Account Information</h3>
+    <span class="badge badge-success">Active Account</span>
+  </div>
+
+  <div class="info-grid">
+    <div class="info-item">
+      <div class="info-label">Full Name</div>
+      <div class="info-value">{{ current_user.full_name }}</div>
+    </div>
+    <div class="info-item">
+      <div class="info-label">Username</div>
+      <div class="info-value">@{{ current_user.username }}</div>
+    </div>
+    <div class="info-item">
+      <div class="info-label">Email Address</div>
+      <div class="info-value">{{ current_user.email }}</div>
+    </div>
+    <div class="info-item">
+      <div class="info-label">Member Since</div>
+      <div class="info-value tabular">
+        {{ current_user.created_at.strftime('%Y-%m-%d %H:%M') if current_user.created_at else '—' }}
+      </div>
+    </div>
+    <div class="info-item">
+      <div class="info-label">Last Login</div>
+      <div class="info-value tabular">
+        {{ current_user.last_login_at.strftime('%Y-%m-%d %H:%M') if current_user.last_login_at else 'Current session' }}
+      </div>
+    </div>
+    <div class="info-item">
+      <div class="info-label">Authentication</div>
+      <div class="info-value">Flask Session &middot; MySQL &middot; scrypt Hash</div>
+    </div>
+  </div>
+</section>
+
+<!-- Tab 2: Edit Profile -->
+<section id="tab-edit" role="tabpanel" aria-labelledby="tab-btn-edit"
+         class="card tab-panel {% if active_tab == 'edit' %}is-active{% endif %}">
+  <div class="panel-header">
+    <h3>Edit Profile</h3>
+  </div>
+
+  <form method="post" action="{{ url_for('dashboard.edit_profile') }}" class="form-stack" style="max-width: 600px;" data-validate="profile" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-group">
+      <label class="form-label" for="prof-full-name">Full Name</label>
+      <input
+        id="prof-full-name"
+        name="full_name"
+        type="text"
+        class="form-input {% if profile_errors.get('full_name') %}is-invalid{% endif %}"
+        value="{{ profile_form.full_name }}"
+        minlength="2"
+        maxlength="120"
+        required
+      >
+      <span class="field-error" data-error-for="full_name">{{ profile_errors.get('full_name', '') }}</span>
+    </div>
+
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="prof-username">Username</label>
+        <input
+          id="prof-username"
+          name="username"
+          type="text"
+          class="form-input {% if profile_errors.get('username') %}is-invalid{% endif %}"
+          value="{{ profile_form.username }}"
+          minlength="3"
+          maxlength="40"
+          required
+        >
+        <span class="field-error" data-error-for="username">{{ profile_errors.get('username', '') }}</span>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="prof-email">Email Address</label>
+        <input
+          id="prof-email"
+          name="email"
+          type="email"
+          class="form-input {% if profile_errors.get('email') %}is-invalid{% endif %}"
+          value="{{ profile_form.email }}"
+          maxlength="254"
+          required
+        >
+        <span class="field-error" data-error-for="email">{{ profile_errors.get('email', '') }}</span>
+      </div>
+    </div>
+
+    <div>
+      <button type="submit" class="btn btn-primary">Save Changes</button>
+    </div>
+  </form>
+</section>
+
+<!-- Tab 3: Change Password -->
+<section id="tab-password" role="tabpanel" aria-labelledby="tab-btn-password"
+         class="card tab-panel {% if active_tab == 'password' %}is-active{% endif %}">
+  <div class="panel-header">
+    <h3>Change Password</h3>
+  </div>
+
+  <form method="post" action="{{ url_for('dashboard.update_password') }}" class="form-stack" style="max-width: 520px;" data-validate="change-password" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-group">
+      <label class="form-label" for="cp-current">Current Password</label>
+      <div class="input-wrap">
+        <input
+          id="cp-current"
+          name="current_password"
+          type="password"
+          class="form-input has-toggle {% if password_errors.get('current_password') %}is-invalid{% endif %}"
+          autocomplete="current-password"
+          required
+        >
+        <button type="button" class="pw-toggle" data-toggle-password="cp-current" aria-label="Show current password">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-eye"></use></svg>
+        </button>
+      </div>
+      <span class="field-error" data-error-for="current_password">{{ password_errors.get('current_password', '') }}</span>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="cp-new">New Password</label>
+      <div class="input-wrap">
+        <input
+          id="cp-new"
+          name="new_password"
+          type="password"
+          class="form-input has-toggle {% if password_errors.get('new_password') %}is-invalid{% endif %}"
+          autocomplete="new-password"
+          minlength="8"
+          maxlength="128"
+          required
+          data-password-strength="cp-strength"
+        >
+        <button type="button" class="pw-toggle" data-toggle-password="cp-new" aria-label="Show new password">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-eye"></use></svg>
+        </button>
+      </div>
+      <div class="pw-strength" id="cp-strength">
+        <div class="pw-strength-track">
+          <div class="pw-strength-bar" data-strength-bar></div>
+        </div>
+        <div class="pw-strength-label" data-strength-label>Password strength: Not entered</div>
+        <ul class="pw-checklist">
+          <li data-rule="length">8+ characters</li>
+          <li data-rule="upper">Uppercase letter</li>
+          <li data-rule="lower">Lowercase letter</li>
+          <li data-rule="number">Number (0–9)</li>
+          <li data-rule="special">Special character</li>
+        </ul>
+      </div>
+      <span class="field-error" data-error-for="new_password">{{ password_errors.get('new_password', '') }}</span>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="cp-confirm">Confirm New Password</label>
+      <div class="input-wrap">
+        <input
+          id="cp-confirm"
+          name="confirm_password"
+          type="password"
+          class="form-input has-toggle {% if password_errors.get('confirm_password') %}is-invalid{% endif %}"
+          autocomplete="new-password"
+          required
+          data-match-password="cp-new"
+        >
+        <button type="button" class="pw-toggle" data-toggle-password="cp-confirm" aria-label="Show confirm new password">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-eye"></use></svg>
+        </button>
+      </div>
+      <span class="field-error" data-error-for="confirm_password">{{ password_errors.get('confirm_password', '') }}</span>
+    </div>
+
+    <div>
+      <button type="submit" class="btn btn-primary">Update Password</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

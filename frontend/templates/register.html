@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+
+{% block title %}Create Account — {{ app_name }}{% endblock %}
+
+{% block body %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+
+<div class="auth-page">
+  <aside class="auth-aside" aria-label="Account benefits">
+    <a class="brand" href="{{ url_for('main.landing') }}">
+      <span class="brand-mark" aria-hidden="true">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-brand"></use></svg>
+      </span>
+      <span>{{ app_name }}</span>
+    </a>
+
+    <div class="auth-aside-body">
+      <h1>Create Your Analysis Workspace</h1>
+      <p>
+        Register once to track your selfie emotion history in MySQL, visualize personal
+        expression trends, and export ReportLab PDF summaries.
+      </p>
+      <ul class="auth-highlights">
+        <li>
+          <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-shield"></use></svg>
+          <span>Passwords hashed securely with salted scrypt</span>
+        </li>
+        <li>
+          <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-database"></use></svg>
+          <span>Duplicate username &amp; email protection enforced</span>
+        </li>
+        <li>
+          <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-lock"></use></svg>
+          <span>Protected Flask sessions with CSRF verification</span>
+        </li>
+      </ul>
+    </div>
+
+    <div class="auth-aside-footer">
+      <a href="{{ url_for('main.landing') }}" style="color:#94a3b8;">&larr; Back to landing page</a>
+    </div>
+  </aside>
+
+  <main id="main-content" class="auth-main">
+    <div class="auth-card">
+      <div class="auth-card-header">
+        <h2>Register</h2>
+        <p>Fill in your details to create your account.</p>
+      </div>
+
+      {% include "partials/alerts.html" %}
+
+      <form method="post" action="{{ url_for('auth.register') }}" class="form-stack" data-validate="register" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-group">
+          <label class="form-label" for="reg-full-name">Full Name</label>
+          <div class="input-wrap">
+            <span class="input-icon" aria-hidden="true">
+              <svg class="icon icon-sm"><use href="{{ icons }}#icon-user"></use></svg>
+            </span>
+            <input
+              id="reg-full-name"
+              name="full_name"
+              type="text"
+              class="form-input has-icon {% if errors.get('full_name') %}is-invalid{% endif %}"
+              placeholder="e.g., Aarav Sharma"
+              value="{{ form_data.full_name }}"
+              autocomplete="name"
+              minlength="2"
+              maxlength="120"
+              required
+              aria-describedby="reg-full-name-error"
+              {% if errors.get('full_name') %}aria-invalid="true"{% endif %}
+            >
+          </div>
+          <span class="field-error" id="reg-full-name-error" data-error-for="full_name">{{ errors.get('full_name', '') }}</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="reg-email">Email Address</label>
+          <div class="input-wrap">
+            <span class="input-icon" aria-hidden="true">
+              <svg class="icon icon-sm"><use href="{{ icons }}#icon-mail"></use></svg>
+            </span>
+            <input
+              id="reg-email"
+              name="email"
+              type="email"
+              class="form-input has-icon {% if errors.get('email') %}is-invalid{% endif %}"
+              placeholder="you@example.com"
+              value="{{ form_data.email }}"
+              autocomplete="email"
+              maxlength="254"
+              required
+              aria-describedby="reg-email-error"
+              {% if errors.get('email') %}aria-invalid="true"{% endif %}
+            >
+          </div>
+          <span class="field-error" id="reg-email-error" data-error-for="email">{{ errors.get('email', '') }}</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="reg-username">Username</label>
+          <div class="input-wrap">
+            <span class="input-icon" aria-hidden="true">
+              <svg class="icon icon-sm"><use href="{{ icons }}#icon-smile"></use></svg>
+            </span>
+            <input
+              id="reg-username"
+              name="username"
+              type="text"
+              class="form-input has-icon {% if errors.get('username') %}is-invalid{% endif %}"
+              placeholder="e.g., aarav_ml"
+              value="{{ form_data.username }}"
+              autocomplete="username"
+              minlength="3"
+              maxlength="40"
+              required
+              aria-describedby="reg-username-hint reg-username-error"
+              {% if errors.get('username') %}aria-invalid="true"{% endif %}
+            >
+          </div>
+          <span class="field-hint" id="reg-username-hint">3–40 characters. Letters, numbers, dots, underscores, or hyphens.</span>
+          <span class="field-error" id="reg-username-error" data-error-for="username">{{ errors.get('username', '') }}</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="reg-password">Password</label>
+          <div class="input-wrap">
+            <span class="input-icon" aria-hidden="true">
+              <svg class="icon icon-sm"><use href="{{ icons }}#icon-lock"></use></svg>
+            </span>
+            <input
+              id="reg-password"
+              name="password"
+              type="password"
+              class="form-input has-icon has-toggle {% if errors.get('password') %}is-invalid{% endif %}"
+              placeholder="Create a strong password"
+              autocomplete="new-password"
+              minlength="8"
+              maxlength="128"
+              required
+              data-password-strength="reg-strength"
+              aria-describedby="reg-strength-label reg-password-error"
+              {% if errors.get('password') %}aria-invalid="true"{% endif %}
+            >
+            <button type="button" class="pw-toggle" data-toggle-password="reg-password" aria-label="Show password">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-eye"></use></svg>
+            </button>
+          </div>
+          <div class="pw-strength" id="reg-strength">
+            <div class="pw-strength-track">
+              <div class="pw-strength-bar" data-strength-bar></div>
+            </div>
+            <div class="pw-strength-label" id="reg-strength-label" data-strength-label>Password strength: Not entered</div>
+            <ul class="pw-checklist">
+              <li data-rule="length">8+ characters</li>
+              <li data-rule="upper">Uppercase letter</li>
+              <li data-rule="lower">Lowercase letter</li>
+              <li data-rule="number">Number (0–9)</li>
+              <li data-rule="special">Special character</li>
+            </ul>
+          </div>
+          <span class="field-error" id="reg-password-error" data-error-for="password">{{ errors.get('password', '') }}</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="reg-confirm-password">Confirm Password</label>
+          <div class="input-wrap">
+            <span class="input-icon" aria-hidden="true">
+              <svg class="icon icon-sm"><use href="{{ icons }}#icon-key"></use></svg>
+            </span>
+            <input
+              id="reg-confirm-password"
+              name="confirm_password"
+              type="password"
+              class="form-input has-icon has-toggle {% if errors.get('confirm_password') %}is-invalid{% endif %}"
+              placeholder="Re-enter your password"
+              autocomplete="new-password"
+              required
+              data-match-password="reg-password"
+              aria-describedby="reg-confirm-error"
+              {% if errors.get('confirm_password') %}aria-invalid="true"{% endif %}
+            >
+            <button type="button" class="pw-toggle" data-toggle-password="reg-confirm-password" aria-label="Show confirm password">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-eye"></use></svg>
+            </button>
+          </div>
+          <span class="field-error" id="reg-confirm-error" data-error-for="confirm_password">{{ errors.get('confirm_password', '') }}</span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top: 6px;">
+          <span>Register Account</span>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-arrow-right"></use></svg>
+        </button>
+      </form>
+
+      <div class="auth-footer-link">
+        Already have an account? <a href="{{ url_for('auth.login') }}">Login here</a>
+      </div>
+    </div>
+  </main>
+</div>
+{% endblock %}

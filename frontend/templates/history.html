@@ -1,0 +1,166 @@
+{% extends "partials/app_shell.html" %}
+
+{% block title %}Analysis History — {{ app_name }}{% endblock %}
+{% block page_title %}Analysis History{% endblock %}
+
+{% block app_content %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+
+{% if db_warning %}
+  <div class="alert alert-warning" role="alert" style="margin-bottom: 20px;">
+    <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-alert-circle"></use></svg>
+    <div class="alert-content">{{ db_warning }}</div>
+  </div>
+{% endif %}
+
+<section class="card">
+  <div class="panel-header">
+    <div>
+      <h3>Your Analysis History</h3>
+      <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+        Private records belonging exclusively to @{{ current_user.username }}.
+      </p>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <span class="badge badge-neutral tabular">{{ records|length }} record{{ '' if records|length == 1 else 's' }}</span>
+      {% if records|length >= 2 %}
+        <a href="{{ url_for('analyzer.compare', a=records[1].id, b=records[0].id) }}" class="btn btn-secondary btn-sm">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-chart"></use></svg>
+          <span>Compare Analyses</span>
+        </a>
+      {% endif %}
+      <form method="post" action="{{ url_for('dashboard.create_full_report') }}" style="margin:0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary btn-sm">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-download"></use></svg>
+          <span>Download Full Report</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Search & Filters: Emotion Category, Date, Analysis Result -->
+  <form method="get" action="{{ url_for('dashboard.history') }}" class="filter-bar">
+    <div class="input-wrap filter-search">
+      <span class="input-icon" aria-hidden="true">
+        <svg class="icon icon-sm"><use href="{{ icons }}#icon-search"></use></svg>
+      </span>
+      <input
+        type="search"
+        name="q"
+        value="{{ search_query }}"
+        class="form-input has-icon"
+        placeholder="Search by result, tag, filename, or #ID..."
+        aria-label="Search analyses by result or filename"
+      >
+    </div>
+
+    <select name="emotion" class="filter-select" aria-label="Filter by emotion category">
+      <option value="">All Emotion Categories</option>
+      {% for slug, label in emotion_classes %}
+        <option value="{{ slug }}" {% if emotion_filter == slug %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+
+    <input
+      type="date"
+      name="date"
+      value="{{ date_filter }}"
+      class="filter-select tabular"
+      aria-label="Filter by analysis date"
+    >
+
+    <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+    {% if search_query or emotion_filter or date_filter %}
+      <a href="{{ url_for('dashboard.history') }}" class="btn btn-ghost btn-sm">Clear</a>
+    {% endif %}
+  </form>
+
+  {% if records %}
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Selfie</th>
+            <th>Predicted Expression</th>
+            <th>Confidence</th>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in records %}
+            <tr>
+              <td>
+                <a href="{{ url_for('analyzer.result', analysis_id=row.id) }}" class="history-thumb" aria-label="View details for {{ row.original_filename }}">
+                  <img
+                    src="{{ url_for('analyzer.serve_analysis_image', analysis_id=row.id, variant='original') }}"
+                    alt="Thumbnail for {{ row.original_filename }}"
+                    loading="lazy"
+                  >
+                </a>
+              </td>
+              <td>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                  <span class="badge badge-primary">{{ row.emotion_label or 'Pending' }}</span>
+                  {% if row.face_count and row.face_count > 1 %}
+                    <span class="badge badge-success">{{ row.face_count }} Faces</span>
+                  {% endif %}
+                  {% if row.context_tag %}
+                    <span class="badge badge-neutral">{{ row.context_tag }}</span>
+                  {% endif %}
+                </div>
+                <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
+                  #{{ row.id }} &middot; {{ row.original_filename }}
+                </div>
+              </td>
+              <td class="tabular" style="font-weight: 600;">
+                {% if row.confidence_score is not none %}
+                  {{ "%.2f"|format(row.confidence_score * 100) }}%
+                {% else %}
+                  &mdash;
+                {% endif %}
+              </td>
+              <td class="tabular">{{ row.analyzed_at.strftime('%Y-%m-%d') if row.analyzed_at else '—' }}</td>
+              <td class="tabular">{{ row.analyzed_at.strftime('%H:%M:%S') if row.analyzed_at else '—' }}</td>
+              <td>
+                <div class="table-actions">
+                  <a href="{{ url_for('analyzer.result', analysis_id=row.id) }}" class="btn btn-secondary btn-sm">View Details</a>
+                  <form method="post" action="{{ url_for('dashboard.create_report', analysis_id=row.id) }}" style="margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-ghost btn-sm" title="Download Individual Analysis PDF">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-download"></use></svg>
+                      <span>PDF</span>
+                    </button>
+                  </form>
+                  <form method="post" action="{{ url_for('dashboard.delete_history_record', analysis_id=row.id) }}"
+                        data-confirm="Delete analysis #{{ row.id }} and its private files permanently?" style="margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger-outline btn-sm">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">
+        <svg class="icon icon-lg" aria-hidden="true"><use href="{{ icons }}#icon-history"></use></svg>
+      </div>
+      <h4>No Analysis Records Found</h4>
+      <p>
+        {% if search_query or emotion_filter or date_filter %}
+          No records match your current filters. Try clearing them.
+        {% else %}
+          Your previous selfie analyses will appear here once recorded in MySQL.
+        {% endif %}
+      </p>
+      <a href="{{ url_for('analyzer.analyze') }}" class="btn btn-primary btn-sm">Analyze Selfie</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,150 @@
+{% extends "partials/app_shell.html" %}
+
+{% block title %}Compare Analyses — {{ app_name }}{% endblock %}
+{% block page_title %}Compare Analyses{% endblock %}
+
+{% block app_content %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+
+{% if db_warning %}
+  <div class="alert alert-warning" role="alert" style="margin-bottom: 20px;">
+    <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-alert-circle"></use></svg>
+    <div class="alert-content">{{ db_warning }}</div>
+  </div>
+{% endif %}
+
+<!-- Selector Card -->
+<section class="card" style="margin-bottom: 22px;">
+  <div class="panel-header">
+    <div>
+      <h3>Side-by-Side Comparison</h3>
+      <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+        Pick any two saved selfie analyses to compare predicted probabilities and deltas.
+      </p>
+    </div>
+    <a href="{{ url_for('dashboard.history') }}" class="btn btn-ghost btn-sm">&larr; Back to History</a>
+  </div>
+
+  {% if records|length >= 2 %}
+    <form method="get" action="{{ url_for('analyzer.compare') }}" class="compare-selector-grid">
+      <div class="form-group">
+        <label class="form-label" for="compare-a">Analysis A (Before / Baseline)</label>
+        <select id="compare-a" name="a" class="form-input" required>
+          <option value="">Select Analysis A...</option>
+          {% for r in records %}
+            <option value="{{ r.id }}" {% if selected_a == r.id %}selected{% endif %}>
+              #{{ r.id }} — {{ r.emotion_label or 'Pending' }} ({{ (r.confidence_score * 100)|round(1) if r.confidence_score is not none else 0 }}%) · {{ r.analyzed_at.strftime('%Y-%m-%d %H:%M') if r.analyzed_at else '' }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="compare-b">Analysis B (After / Compare)</label>
+        <select id="compare-b" name="b" class="form-input" required>
+          <option value="">Select Analysis B...</option>
+          {% for r in records %}
+            <option value="{{ r.id }}" {% if selected_b == r.id %}selected{% endif %}>
+              #{{ r.id }} — {{ r.emotion_label or 'Pending' }} ({{ (r.confidence_score * 100)|round(1) if r.confidence_score is not none else 0 }}%) · {{ r.analyzed_at.strftime('%Y-%m-%d %H:%M') if r.analyzed_at else '' }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div style="display: flex; align-items: flex-end;">
+        <button type="submit" class="btn btn-primary btn-block">Compare</button>
+      </div>
+    </form>
+  {% else %}
+    <div class="empty-state">
+      <h4>Need at Least Two Analyses</h4>
+      <p>Analyze at least two selfies first so you can compare expression changes side by side.</p>
+      <a href="{{ url_for('analyzer.analyze') }}" class="btn btn-primary btn-sm">Analyze Selfie</a>
+    </div>
+  {% endif %}
+</section>
+
+{% if comparison %}
+  {% set a = comparison.a %}
+  {% set b = comparison.b %}
+
+  <!-- Visual Side-by-Side Cards -->
+  <section class="compare-cards-grid" style="margin-bottom: 22px;">
+    <article class="card">
+      <div class="panel-header" style="margin-bottom: 12px;">
+        <span class="badge badge-primary">Analysis A &middot; #{{ a.id }}</span>
+        <span class="tabular" style="font-size: 12.5px; color: var(--text-muted);">{{ a.analysis_date }} {{ a.analysis_time }}</span>
+      </div>
+      <div class="compare-img-wrap">
+        <img src="{{ url_for('analyzer.serve_analysis_image', analysis_id=a.id, variant='annotated') }}" alt="Analysis A selfie">
+      </div>
+      <h3 style="margin: 14px 0 4px;">{{ a.emotion_label }} <span class="tabular" style="color: var(--primary);">({{ "%.1f"|format(a.confidence_percent or 0) }}%)</span></h3>
+      <p style="font-size: 13px; color: var(--text-secondary); margin: 0;">{{ a.original_filename }}</p>
+    </article>
+
+    <article class="card">
+      <div class="panel-header" style="margin-bottom: 12px;">
+        <span class="badge badge-success">Analysis B &middot; #{{ b.id }}</span>
+        <span class="tabular" style="font-size: 12.5px; color: var(--text-muted);">{{ b.analysis_date }} {{ b.analysis_time }}</span>
+      </div>
+      <div class="compare-img-wrap">
+        <img src="{{ url_for('analyzer.serve_analysis_image', analysis_id=b.id, variant='annotated') }}" alt="Analysis B selfie">
+      </div>
+      <h3 style="margin: 14px 0 4px;">{{ b.emotion_label }} <span class="tabular" style="color: var(--success);">({{ "%.1f"|format(b.confidence_percent or 0) }}%)</span></h3>
+      <p style="font-size: 13px; color: var(--text-secondary); margin: 0;">{{ b.original_filename }}</p>
+    </article>
+  </section>
+
+  <!-- Grouped Chart + Delta Table -->
+  <section class="card">
+    <div class="panel-header">
+      <h3>Probability Comparison &amp; Delta (B − A)</h3>
+      <span class="badge badge-neutral">All 7 Classes</span>
+    </div>
+
+    <div class="chart-wrap" style="margin-bottom: 20px;">
+      <canvas
+        id="compare-grouped-chart"
+        data-deltas='{{ comparison.deltas|tojson }}'
+        data-label-a="A (#{{ a.id }})"
+        data-label-b="B (#{{ b.id }})"
+        role="img"
+        aria-label="Grouped bar chart comparing Analysis A and Analysis B emotion probabilities"
+      ></canvas>
+    </div>
+
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Expression</th>
+            <th>Analysis A (#{{ a.id }})</th>
+            <th>Analysis B (#{{ b.id }})</th>
+            <th>Change (B − A)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in comparison.deltas %}
+            <tr>
+              <td><strong>{{ d.display_label }}</strong></td>
+              <td class="tabular">{{ "%.2f"|format(d.a_percent) }}%</td>
+              <td class="tabular">{{ "%.2f"|format(d.b_percent) }}%</td>
+              <td class="tabular">
+                {% if d.delta > 0 %}
+                  <span class="badge badge-success">+{{ "%.2f"|format(d.delta) }}%</span>
+                {% elif d.delta < 0 %}
+                  <span class="badge badge-warning">{{ "%.2f"|format(d.delta) }}%</span>
+                {% else %}
+                  <span class="badge badge-neutral">0.00%</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <script src="{{ url_for('static', filename='js/compare_chart.js') }}" defer></script>
+{% endif %}
+{% endblock %}

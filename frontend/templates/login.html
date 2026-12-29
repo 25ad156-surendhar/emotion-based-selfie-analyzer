@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}Login — {{ app_name }}{% endblock %}
+
+{% block body %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+
+<div class="auth-page">
+  <aside class="auth-aside" aria-label="Sign in overview">
+    <a class="brand" href="{{ url_for('main.landing') }}">
+      <span class="brand-mark" aria-hidden="true">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-brand"></use></svg>
+      </span>
+      <span>{{ app_name }}</span>
+    </a>
+
+    <div class="auth-aside-body">
+      <h1>Welcome Back</h1>
+      <p>
+        Sign in to view your genuine emotion analysis history, personal statistics, and
+        account settings backed securely by Flask sessions and MySQL.
+      </p>
+      <ul class="auth-highlights">
+        <li>
+          <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-dashboard"></use></svg>
+          <span>Personal dashboard with live MySQL metrics</span>
+        </li>
+        <li>
+          <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-camera"></use></svg>
+          <span>Quick selfie analysis workflow ready for CNN model</span>
+        </li>
+        <li>
+          <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-shield"></use></svg>
+          <span>Secure login with username or email address</span>
+        </li>
+      </ul>
+    </div>
+
+    <div class="auth-aside-footer">
+      <a href="{{ url_for('main.landing') }}" style="color:#94a3b8;">&larr; Back to landing page</a>
+    </div>
+  </aside>
+
+  <main id="main-content" class="auth-main">
+    <div class="auth-card">
+      <div class="auth-card-header">
+        <h2>Sign In</h2>
+        <p>Enter your username or email address and password.</p>
+      </div>
+
+      {% include "partials/alerts.html" %}
+
+      {% if errors.get('form') %}
+        <div class="alert alert-error" role="alert" style="margin-bottom: 18px;">
+          <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-alert-circle"></use></svg>
+          <div class="alert-content">{{ errors.get('form') }}</div>
+        </div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('auth.login') }}" class="form-stack" data-validate="login" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ next_url }}">
+
+        <div class="form-group">
+          <label class="form-label" for="login-identifier">Username or Email</label>
+          <div class="input-wrap">
+            <span class="input-icon" aria-hidden="true">
+              <svg class="icon icon-sm"><use href="{{ icons }}#icon-user"></use></svg>
+            </span>
+            <input
+              id="login-identifier"
+              name="identifier"
+              type="text"
+              class="form-input has-icon {% if errors.get('identifier') %}is-invalid{% endif %}"
+              placeholder="username or you@example.com"
+              value="{{ identifier }}"
+              autocomplete="username"
+              required
+              aria-describedby="login-identifier-error"
+              {% if errors.get('identifier') %}aria-invalid="true"{% endif %}
+            >
+          </div>
+          <span class="field-error" id="login-identifier-error" data-error-for="identifier">{{ errors.get('identifier', '') }}</span>
+        </div>
+
+        <div class="form-group">
+          <div class="form-label-row">
+            <label class="form-label" for="login-password">Password</label>
+            <a href="{{ url_for('auth.forgot_password') }}" class="form-helper-link">Forgot password?</a>
+          </div>
+          <div class="input-wrap">
+            <span class="input-icon" aria-hidden="true">
+              <svg class="icon icon-sm"><use href="{{ icons }}#icon-lock"></use></svg>
+            </span>
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              class="form-input has-icon has-toggle {% if errors.get('password') %}is-invalid{% endif %}"
+              placeholder="Enter your password"
+              autocomplete="current-password"
+              required
+              aria-describedby="login-password-error"
+              {% if errors.get('password') %}aria-invalid="true"{% endif %}
+            >
+            <button type="button" class="pw-toggle" data-toggle-password="login-password" aria-label="Show password">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-eye"></use></svg>
+            </button>
+          </div>
+          <span class="field-error" id="login-password-error" data-error-for="password">{{ errors.get('password', '') }}</span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top: 6px;">
+          <span>Login</span>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-arrow-right"></use></svg>
+        </button>
+      </form>
+
+      <div class="auth-footer-link">
+        New here? <a href="{{ url_for('auth.register') }}">Create an account</a>
+      </div>
+    </div>
+  </main>
+</div>
+{% endblock %}

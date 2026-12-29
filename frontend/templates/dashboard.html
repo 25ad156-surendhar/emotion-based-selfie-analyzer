@@ -1,0 +1,233 @@
+{% extends "partials/app_shell.html" %}
+
+{% block title %}Dashboard — {{ app_name }}{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block app_content %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+{% set pie_colors = {'angry':'#ef4444','disgust':'#84cc16','fear':'#8b5cf6','happy':'#10b981','neutral':'#64748b','sad':'#3b82f6','surprise':'#f59e0b'} %}
+
+{% if db_warning %}
+  <div class="alert alert-warning" role="alert" style="margin-bottom: 20px;">
+    <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-alert-circle"></use></svg>
+    <div class="alert-content">{{ db_warning }}</div>
+  </div>
+{% endif %}
+
+<!-- Welcome Banner -->
+<section class="welcome-banner" aria-label="Welcome summary">
+  <div>
+    <h2>Welcome back, {{ current_user.full_name }}</h2>
+    <p>
+      @{{ current_user.username }} &middot;
+      {% if model_ready %}
+        Real-time facial expression model is ready.
+      {% else %}
+        Train the FER-2013 CNN model to begin generating real predictions.
+      {% endif %}
+    </p>
+  </div>
+  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+    <a href="{{ url_for('analyzer.analyze') }}" class="btn btn-secondary">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-upload"></use></svg>
+      <span>Analyze Selfie</span>
+    </a>
+    <a href="{{ url_for('analyzer.analyze', mode='camera') }}" class="btn btn-primary">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-video"></use></svg>
+      <span>Live Camera</span>
+    </a>
+  </div>
+</section>
+
+<!-- 6 Real KPI Cards -->
+<section class="kpi-grid-6" aria-label="Expression summary cards">
+  <article class="card card-hover kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Total Selfies Analyzed</span>
+      <span class="kpi-icon indigo">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-camera"></use></svg>
+      </span>
+    </div>
+    <div class="kpi-value tabular">{{ stats.total_analyses }}</div>
+    <div class="kpi-sub">
+      {% if stats.total_analyses == 0 %}No records in MySQL yet{% else %}{{ stats.summary.analyses_last_7_days }} in last 7 days{% endif %}
+    </div>
+  </article>
+
+  <article class="card card-hover kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Happy Predictions</span>
+      <span class="kpi-icon emerald">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-smile"></use></svg>
+      </span>
+    </div>
+    <div class="kpi-value tabular">{{ stats.happy_count }}</div>
+    <div class="kpi-sub">
+      {% if stats.total_analyses > 0 %}{{ ((stats.happy_count / stats.total_analyses) * 100)|round(1) }}% of total{% else %}0.0% of total{% endif %}
+    </div>
+  </article>
+
+  <article class="card card-hover kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Sad Predictions</span>
+      <span class="kpi-icon blue">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-frown"></use></svg>
+      </span>
+    </div>
+    <div class="kpi-value tabular">{{ stats.sad_count }}</div>
+    <div class="kpi-sub">
+      {% if stats.total_analyses > 0 %}{{ ((stats.sad_count / stats.total_analyses) * 100)|round(1) }}% of total{% else %}0.0% of total{% endif %}
+    </div>
+  </article>
+
+  <article class="card card-hover kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Angry Predictions</span>
+      <span class="kpi-icon rose">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-flame"></use></svg>
+      </span>
+    </div>
+    <div class="kpi-value tabular">{{ stats.angry_count }}</div>
+    <div class="kpi-sub">
+      {% if stats.total_analyses > 0 %}{{ ((stats.angry_count / stats.total_analyses) * 100)|round(1) }}% of total{% else %}0.0% of total{% endif %}
+    </div>
+  </article>
+
+  <article class="card card-hover kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Most Frequent Expression</span>
+      <span class="kpi-icon cyan">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-sparkles"></use></svg>
+      </span>
+    </div>
+    <div class="kpi-value {% if not stats.top_emotion %}kpi-value-sm{% endif %}">
+      {{ stats.top_emotion.display_label if stats.top_emotion else '—' }}
+    </div>
+    <div class="kpi-sub">
+      {% if stats.top_emotion %}
+        {{ stats.top_emotion.occurrence_count }} prediction{{ '' if stats.top_emotion.occurrence_count == 1 else 's' }}
+      {% else %}
+        Appears after first analysis
+      {% endif %}
+    </div>
+  </article>
+
+  <article class="card card-hover kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Latest Analysis</span>
+      <span class="kpi-icon amber">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-clock"></use></svg>
+      </span>
+    </div>
+    <div class="kpi-value kpi-value-sm">
+      {% if stats.latest_analysis %}
+        <a href="{{ url_for('analyzer.result', analysis_id=stats.latest_analysis.id) }}">
+          {{ stats.latest_analysis.emotion_label or 'Pending' }}
+        </a>
+      {% else %}
+        No analysis yet
+      {% endif %}
+    </div>
+    <div class="kpi-sub tabular">
+      {% if stats.latest_analysis %}
+        {{ stats.latest_analysis.analyzed_at.strftime('%Y-%m-%d %H:%M') if stats.latest_analysis.analyzed_at else '—' }}
+        {% if stats.latest_analysis.confidence_score is not none %}
+          &middot; {{ (stats.latest_analysis.confidence_score * 100)|round(1) }}%
+        {% endif %}
+      {% else %}
+        Upload or capture a selfie to begin
+      {% endif %}
+    </div>
+  </article>
+</section>
+
+<!-- 4 Live Charts (2x2 Grid) -->
+<section class="charts-grid-2" aria-label="Real emotion analytics charts">
+  <!-- Chart 1: Emotion Distribution Pie Chart -->
+  <article class="card chart-card">
+    <div class="panel-header">
+      <h3>Emotion Distribution</h3>
+      <span class="badge badge-neutral">Pie Chart</span>
+    </div>
+    {% if stats.charts.distribution %}
+      <div class="pie-layout">
+        <div class="chart-wrap">
+          <canvas data-chart="pie" data-values='{{ stats.charts.distribution|tojson }}' role="img" aria-label="Emotion distribution pie chart"></canvas>
+        </div>
+        <ul class="chart-legend">
+          {% for item in stats.charts.distribution %}
+            <li>
+              <span class="legend-left">
+                <span class="legend-dot" style="background: {{ pie_colors.get(item.name, '#4f46e5') }};"></span>
+                {{ item.display_label }}
+              </span>
+              <span class="tabular" style="color: var(--text-secondary);">{{ item.count }} ({{ item.percentage }}%)</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% else %}
+      <div class="chart-empty">
+        <strong>No distribution data yet</strong>
+        <span>Analyze your first selfie to populate this pie chart from MySQL.</span>
+      </div>
+    {% endif %}
+  </article>
+
+  <!-- Chart 2: Emotion Frequency Bar Chart -->
+  <article class="card chart-card">
+    <div class="panel-header">
+      <h3>Emotion Frequency</h3>
+      <span class="badge badge-neutral">Bar Chart</span>
+    </div>
+    {% if stats.total_analyses > 0 %}
+      <div class="chart-wrap">
+        <canvas data-chart="frequency" data-values='{{ stats.charts.frequency|tojson }}' role="img" aria-label="Emotion frequency bar chart"></canvas>
+      </div>
+    {% else %}
+      <div class="chart-empty">
+        <strong>No emotion counts yet</strong>
+        <span>Predicted expression counts across all 7 classes will appear here.</span>
+      </div>
+    {% endif %}
+  </article>
+
+  <!-- Chart 3: Emotion Analysis Over Time -->
+  <article class="card chart-card">
+    <div class="panel-header">
+      <h3>Emotion Analysis Over Time</h3>
+      <span class="badge badge-neutral">Last 30 Days</span>
+    </div>
+    {% if stats.total_analyses > 0 %}
+      <div class="chart-wrap">
+        <canvas data-chart="timeline" data-values='{{ stats.charts.over_time|tojson }}' role="img" aria-label="Emotion analysis over time line chart"></canvas>
+      </div>
+    {% else %}
+      <div class="chart-empty">
+        <strong>No timeline activity yet</strong>
+        <span>Your daily analysis trend over the last 30 days will render here.</span>
+      </div>
+    {% endif %}
+  </article>
+
+  <!-- Chart 4: Weekly Analysis Activity -->
+  <article class="card chart-card">
+    <div class="panel-header">
+      <h3>Weekly Analysis Activity</h3>
+      <span class="badge badge-neutral">Last 7 Days</span>
+    </div>
+    {% if stats.summary.analyses_last_7_days > 0 %}
+      <div class="chart-wrap">
+        <canvas data-chart="weekly" data-values='{{ stats.charts.weekly_activity|tojson }}' role="img" aria-label="Weekly analysis activity bar chart"></canvas>
+      </div>
+    {% else %}
+      <div class="chart-empty">
+        <strong>No activity in the past 7 days</strong>
+        <span>Completed analyses from the past week will be tracked by day here.</span>
+      </div>
+    {% endif %}
+  </article>
+</section>
+
+<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+{% endblock %}

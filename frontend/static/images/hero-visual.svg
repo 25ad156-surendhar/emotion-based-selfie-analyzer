@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 380" role="img" aria-label="Facial expression analysis pipeline diagram">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#4f46e5" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#4f46e5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="520" height="380" rx="20" fill="url(#bgGrad)"/>
+  <circle cx="260" cy="180" r="165" fill="url(#glow)"/>
+
+  <!-- Subtle coordinate grid -->
+  <g stroke="#334155" stroke-width="0.7" opacity="0.45">
+    <line x1="40" y1="95" x2="480" y2="95"/>
+    <line x1="40" y1="190" x2="480" y2="190"/>
+    <line x1="40" y1="285" x2="480" y2="285"/>
+    <line x1="140" y1="40" x2="140" y2="340"/>
+    <line x1="260" y1="40" x2="260" y2="340"/>
+    <line x1="380" y1="40" x2="380" y2="340"/>
+  </g>
+
+  <!-- Central scanner frame -->
+  <g stroke="url(#accentGrad)" stroke-width="3" fill="none" stroke-linecap="round">
+    <path d="M165 110 V88 H187"/>
+    <path d="M355 110 V88 H333"/>
+    <path d="M165 256 V278 H187"/>
+    <path d="M355 256 V278 H333"/>
+  </g>
+
+  <!-- Abstract geometric face mesh (decorative, no fake predictions) -->
+  <g stroke="#94a3b8" stroke-width="1.2" fill="none" opacity="0.75">
+    <ellipse cx="260" cy="182" rx="68" ry="82" stroke="url(#accentGrad)" stroke-width="1.8"/>
+    <path d="M210 155 Q230 144 246 155"/>
+    <path d="M274 155 Q290 144 310 155"/>
+    <path d="M260 152 L260 198 L248 205 L272 205"/>
+    <path d="M228 224 Q260 246 292 224" stroke="#38bdf8" stroke-width="2"/>
+    <line x1="196" y1="182" x2="228" y2="162"/>
+    <line x1="324" y1="182" x2="292" y2="162"/>
+    <line x1="228" y1="162" x2="260" y2="198"/>
+    <line x1="292" y1="162" x2="260" y2="198"/>
+    <line x1="210" y1="215" x2="260" y2="238"/>
+    <line x1="310" y1="215" x2="260" y2="238"/>
+  </g>
+
+  <!-- Landmark nodes -->
+  <g fill="#38bdf8">
+    <circle cx="228" cy="162" r="4"/>
+    <circle cx="292" cy="162" r="4"/>
+    <circle cx="260" cy="152" r="3.5"/>
+    <circle cx="260" cy="198" r="3.5"/>
+    <circle cx="228" cy="224" r="3.5"/>
+    <circle cx="292" cy="224" r="3.5"/>
+    <circle cx="260" cy="238" r="4" fill="#818cf8"/>
+  </g>
+
+  <!-- Pipeline label pills (architecture facts only, no fake scores) -->
+  <g font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="600">
+    <rect x="30" y="34" width="128" height="32" rx="16" fill="#1e293b" stroke="#475569"/>
+    <circle cx="48" cy="50" r="4" fill="#06b6d4"/>
+    <text x="60" y="54" fill="#e2e8f0">OpenCV 48×48</text>
+
+    <rect x="358" y="34" width="132" height="32" rx="16" fill="#1e293b" stroke="#475569"/>
+    <circle cx="376" cy="50" r="4" fill="#6366f1"/>
+    <text x="388" y="54" fill="#e2e8f0">Keras CNN Ready</text>
+
+    <rect x="30" y="314" width="142" height="32" rx="16" fill="#1e293b" stroke="#475569"/>
+    <circle cx="48" cy="330" r="4" fill="#10b981"/>
+    <text x="60" y="334" fill="#e2e8f0">7 Emotion Classes</text>
+
+    <rect x="348" y="314" width="142" height="32" rx="16" fill="#1e293b" stroke="#475569"/>
+    <circle cx="366" cy="330" r="4" fill="#f59e0b"/>
+    <text x="378" y="334" fill="#e2e8f0">MySQL + PDF Reports</text>
+  </g>
+</svg>

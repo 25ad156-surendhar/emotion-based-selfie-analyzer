@@ -1,0 +1,29 @@
+# ==============================================================================
+# EMOTION-BASED SELFIE ANALYZER - Python Dependencies
+# ==============================================================================
+# Tested compatible with Python 3.10 - 3.13 (matches your existing `.venv` on
+# Python 3.13.14). All packages below are installed in your `.venv`.
+# ==============================================================================
+
+# --- Web Backend ---
+Flask>=3.0.0
+Werkzeug>=3.0.0
+
+# --- Machine Learning & Deep Learning ---
+tensorflow>=2.16.1
+keras>=3.0.0
+numpy>=1.26.0
+scikit-learn>=1.4.0
+
+# --- Image Processing ---
+opencv-python>=4.9.0
+Pillow>=10.2.0
+
+# --- Database (MySQL) ---
+mysql-connector-python>=8.3.0
+
+# --- PDF Report Generation ---
+reportlab>=4.1.0
+
+# --- Visualization & Dataset Inspection / PDF Charts ---
+matplotlib>=3.8.0

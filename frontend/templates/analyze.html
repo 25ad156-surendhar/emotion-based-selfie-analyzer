@@ -1,0 +1,232 @@
+{% extends "partials/app_shell.html" %}
+
+{% block title %}Selfie Analyzer — {{ app_name }}{% endblock %}
+{% block page_title %}Selfie Analyzer{% endblock %}
+
+{% block app_content %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+
+{% if not model_ready %}
+  <div class="alert alert-warning" role="alert" style="margin-bottom: 20px;">
+    <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-alert-circle"></use></svg>
+    <div class="alert-content">
+      <strong>Trained model not found yet:</strong> You can test image upload, format/size
+      validation, and the live camera preview right now, but emotion prediction requires
+      the real TensorFlow/Keras model in <code>models/emotion_cnn_best.keras</code>.
+      No random or predefined predictions are ever returned.
+    </div>
+  </div>
+{% endif %}
+
+<div id="analyzer-error" class="alert alert-error" role="alert" hidden style="margin-bottom: 20px;">
+  <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-alert-circle"></use></svg>
+  <div class="alert-content" id="analyzer-error-text"></div>
+  <button type="button" class="alert-close" id="analyzer-error-close" aria-label="Dismiss error">
+    <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-close"></use></svg>
+  </button>
+</div>
+
+<div class="dashboard-grid" style="align-items: start;">
+  <!-- Main Analyzer Panel -->
+  <section class="card" aria-labelledby="analyzer-heading">
+    <div class="panel-header">
+      <div>
+        <h3 id="analyzer-heading">Upload or Capture a Selfie</h3>
+        <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+          Supports JPG, JPEG, and PNG images up to {{ max_upload_mb }} MB.
+        </p>
+      </div>
+      {% if model_ready %}
+        <span class="badge badge-success">Model Ready</span>
+      {% else %}
+        <span class="badge badge-warning">Awaiting Model</span>
+      {% endif %}
+    </div>
+
+    <!-- Mode Tabs -->
+    {% set is_cam = (initial_mode|default('upload') == 'camera') %}
+    <div class="tabs-bar" role="tablist" aria-label="Selfie input mode" data-tabs id="analyzer-tabs">
+      <button type="button" role="tab" id="tab-btn-upload" aria-controls="panel-upload"
+              aria-selected="{{ 'false' if is_cam else 'true' }}" class="tab-btn {% if not is_cam %}is-active{% endif %}" data-tab-target="panel-upload" data-mode="upload">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-upload"></use></svg>
+        <span>Upload Selfie</span>
+      </button>
+      <button type="button" role="tab" id="tab-btn-camera" aria-controls="panel-camera"
+              aria-selected="{{ 'true' if is_cam else 'false' }}" class="tab-btn {% if is_cam %}is-active{% endif %}" data-tab-target="panel-camera" data-mode="camera">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-camera"></use></svg>
+        <span>Live Camera</span>
+      </button>
+    </div>
+
+    <!-- Form wraps both Upload & Camera modes (CSRF protected) -->
+    <form
+      id="analyze-form"
+      method="post"
+      action="{{ url_for('analyzer.analyze') }}"
+      enctype="multipart/form-data"
+      data-max-mb="{{ max_upload_mb }}"
+      data-initial-mode="{{ 'camera' if is_cam else 'upload' }}"
+      novalidate
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <!-- PANEL 1: UPLOAD SELFIE -->
+      <div id="panel-upload" role="tabpanel" aria-labelledby="tab-btn-upload" class="tab-panel {% if not is_cam %}is-active{% endif %}">
+        <div class="dropzone" id="upload-dropzone" tabindex="0" role="button" aria-label="Select or drag a JPG, JPEG, or PNG selfie">
+          <input
+            id="selfie-file-input"
+            name="selfie"
+            type="file"
+            accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+            class="sr-only"
+          >
+          <div class="dropzone-inner" id="dropzone-prompt">
+            <div class="dropzone-icon">
+              <svg class="icon icon-lg" aria-hidden="true"><use href="{{ icons }}#icon-upload"></use></svg>
+            </div>
+            <h4>Drag &amp; drop your selfie here</h4>
+            <p>or click to browse from your device</p>
+            <div class="dropzone-meta">JPG, JPEG, or PNG &middot; Max {{ max_upload_mb }} MB</div>
+          </div>
+        </div>
+
+        <div class="preview-card" id="upload-preview-card" hidden>
+          <div class="preview-media">
+            <img id="upload-preview-img" alt="Selected selfie preview before analysis">
+          </div>
+          <div class="preview-meta">
+            <div>
+              <div class="preview-name" id="upload-file-name"></div>
+              <div class="preview-size" id="upload-file-size"></div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="upload-remove-btn">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-close"></use></svg>
+              <span>Remove</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL 2: LIVE CAMERA -->
+      <div id="panel-camera" role="tabpanel" aria-labelledby="tab-btn-camera" class="tab-panel {% if is_cam %}is-active{% endif %}">
+        <div class="camera-stage" id="camera-stage">
+          <div class="camera-placeholder" id="camera-placeholder">
+            <div class="dropzone-icon">
+              <svg class="icon icon-lg" aria-hidden="true"><use href="{{ icons }}#icon-camera"></use></svg>
+            </div>
+            <h4>Live Webcam Capture</h4>
+            <p>Grant camera permission to preview your face and capture a selfie directly.</p>
+            <button type="button" class="btn btn-primary" id="camera-start-btn">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-camera"></use></svg>
+              <span>Open Webcam</span>
+            </button>
+          </div>
+
+          <video id="camera-video" autoplay playsinline muted hidden aria-label="Live webcam preview"></video>
+          <img id="camera-snapshot" alt="Captured selfie preview" hidden>
+          <canvas id="camera-canvas" hidden></canvas>
+        </div>
+
+        <div class="camera-controls" id="camera-controls-live" hidden>
+          <button type="button" class="btn btn-primary" id="camera-capture-btn">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-camera"></use></svg>
+            <span>Capture Selfie</span>
+          </button>
+          <button type="button" class="btn btn-secondary" id="camera-stop-btn">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-close"></use></svg>
+            <span>Close Camera</span>
+          </button>
+        </div>
+
+        <div class="camera-controls" id="camera-controls-captured" hidden>
+          <button type="button" class="btn btn-secondary" id="camera-retake-btn">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-camera"></use></svg>
+            <span>Retake Selfie</span>
+          </button>
+          <button type="button" class="btn btn-ghost" id="camera-discard-btn">Close Camera</button>
+        </div>
+      </div>
+
+      <!-- Optional Context Tag -->
+      <div class="context-tag-row">
+        <div class="form-group" style="margin-bottom: 0;">
+          <label class="form-label" for="context-tag-select">Context Tag <span style="color: var(--text-muted); font-weight: 400;">(Optional)</span></label>
+          <select id="context-tag-select" name="context_tag" class="form-input">
+            <option value="">No tag selected</option>
+            {% for tag in context_tags %}
+              <option value="{{ tag }}">{{ tag }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- Submit Bar -->
+      <div class="analyze-submit-bar">
+        <button type="submit" class="btn btn-primary btn-lg" id="analyze-submit-btn" disabled>
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-sparkles"></use></svg>
+          <span id="analyze-submit-label">Analyze Emotion</span>
+        </button>
+        <span class="field-hint" id="analyze-ready-hint">Select or capture a clear front-facing selfie to enable analysis.</span>
+      </div>
+    </form>
+  </section>
+
+  <!-- Right Info Column -->
+  <aside style="display: flex; flex-direction: column; gap: 20px;">
+    <section class="card">
+      <div class="panel-header">
+        <h3>Pipeline Readiness</h3>
+      </div>
+      <ul class="status-list">
+        <li class="status-item">
+          <span>Dataset Inspection</span>
+          {% if inspection_ready %}
+            <span class="badge badge-success">Verified</span>
+          {% else %}
+            <span class="badge badge-warning">Pending</span>
+          {% endif %}
+        </li>
+        <li class="status-item">
+          <span>Validation Split</span>
+          {% if split_ready %}
+            <span class="badge badge-success">Ready</span>
+          {% else %}
+            <span class="badge badge-warning">Pending</span>
+          {% endif %}
+        </li>
+        <li class="status-item">
+          <span>Trained CNN Model</span>
+          {% if model_ready %}
+            <span class="badge badge-success">Loaded</span>
+          {% else %}
+            <span class="badge badge-warning">Not Trained</span>
+          {% endif %}
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="panel-header">
+        <h3>Tips for Best Detection</h3>
+      </div>
+      <ul class="tips-list">
+        <li>Face the camera directly with neutral or clear lighting.</li>
+        <li>Keep sunglasses, masks, or hands away from the face.</li>
+        <li>Single selfies or group photos (up to 8 faces) are detected automatically — each person gets a numbered box and emotion prediction.</li>
+        <li>Images are automatically cropped to 48×48 grayscale by OpenCV.</li>
+      </ul>
+    </section>
+
+    <section class="disclaimer-box" aria-label="Interpretation disclaimer">
+      <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-shield"></use></svg>
+      <div>
+        <strong>Important Notice:</strong> Predictions represent estimated facial expressions
+        based on visual patterns learned from the FER-2013 dataset—they are <em>not</em>
+        guaranteed descriptions of a person's actual feelings or emotional state.
+      </div>
+    </section>
+  </aside>
+</div>
+
+<script src="{{ url_for('static', filename='js/analyzer.js') }}" defer></script>
+{% endblock %}

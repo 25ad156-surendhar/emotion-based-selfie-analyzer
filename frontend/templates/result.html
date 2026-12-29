@@ -1,0 +1,354 @@
+{% extends "partials/app_shell.html" %}
+
+{% block title %}Analysis Result — {{ app_name }}{% endblock %}
+{% block page_title %}Analysis Result{% endblock %}
+
+{% block app_content %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+
+<!-- Top Prediction Hero -->
+<section class="result-hero" aria-label="Predicted facial expression summary">
+  <div class="result-hero-main">
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+      <span class="badge badge-primary" style="background: rgba(255,255,255,0.16); color: #e0e7ff;">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-sparkles"></use></svg>
+        <span>Predicted Facial Expression{% if analysis.face_count > 1 %} (Primary Face){% endif %}</span>
+      </span>
+      {% if analysis.face_count > 1 %}
+        <span class="badge badge-primary" style="background: rgba(6,182,212,0.28); color: #ecfeff;">
+          {{ analysis.face_count }} Faces Detected
+        </span>
+      {% endif %}
+      {% if analysis.context_tag %}
+        <span class="badge badge-neutral" style="background: rgba(255,255,255,0.18); color: #f8fafc;">
+          {{ analysis.context_tag }}
+        </span>
+      {% endif %}
+    </div>
+    <h2 class="result-emotion">{{ analysis.emotion_label or 'Unknown' }}</h2>
+    <p class="result-sub">
+      Analyzed on <strong class="tabular">{{ analysis.analysis_date }}</strong>
+      at <strong class="tabular">{{ analysis.analysis_time }}</strong>
+      &middot; {{ analysis.original_filename }}
+    </p>
+  </div>
+
+  <div class="result-confidence-box">
+    <div class="result-confidence-label">Confidence</div>
+    <div class="result-confidence-value tabular">
+      {% if analysis.confidence_percent is not none %}
+        {{ "%.2f"|format(analysis.confidence_percent) }}%
+      {% else %}
+        &mdash;
+      {% endif %}
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 12px;">
+      <button type="button" class="btn btn-secondary btn-sm" data-open-dialog="share-result-dialog">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-share"></use></svg>
+        <span>Share Result</span>
+      </button>
+      <a href="{{ url_for('analyzer.analyze') }}" class="btn btn-secondary btn-sm">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-camera"></use></svg>
+        <span>Analyze Another Selfie</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- Interpretation Disclaimer -->
+<div class="disclaimer-box" role="note" style="margin-bottom: 22px;">
+  <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-alert-circle"></use></svg>
+  <div>
+    <strong>Scientific Interpretation Notice:</strong> This output shows the model's
+    <strong>predicted facial expression</strong> derived from a 48×48 grayscale crop using the
+    FER-2013 taxonomy. It is <strong>not</strong> a guaranteed or definitive description of a
+    person's actual feelings, mood, or internal emotional state.
+  </div>
+</div>
+
+<!-- Visual Comparison Row (Now Includes Grad-CAM Explainability Heatmap!) -->
+<section class="result-images-grid-4" aria-label="Selfie, detected faces, model input, and Grad-CAM heatmap">
+  <article class="card result-image-card">
+    <div class="panel-header" style="margin-bottom: 12px;">
+      <h3>Original Selfie</h3>
+      <span class="badge badge-neutral tabular">{{ analysis.image_width }}×{{ analysis.image_height }}</span>
+    </div>
+    <div class="result-img-frame">
+      <img src="{{ url_for('analyzer.serve_analysis_image', analysis_id=analysis.id, variant='original') }}"
+           alt="Original uploaded selfie {{ analysis.original_filename }}">
+    </div>
+  </article>
+
+  <article class="card result-image-card">
+    <div class="panel-header" style="margin-bottom: 12px;">
+      <h3>Detected Face{% if analysis.face_count > 1 %}s ({{ analysis.face_count }}){% endif %}</h3>
+      <span class="badge badge-success">YuNet</span>
+    </div>
+    <div class="result-img-frame">
+      <img src="{{ url_for('analyzer.serve_analysis_image', analysis_id=analysis.id, variant='annotated') }}"
+           alt="Selfie with detected face bounding boxes highlighted">
+    </div>
+  </article>
+
+  <article class="card result-image-card">
+    <div class="panel-header" style="margin-bottom: 12px;">
+      <h3>Model Input</h3>
+      <span class="badge badge-primary">48×48 Gray</span>
+    </div>
+    <div class="result-img-frame result-img-pixelated">
+      <img src="{{ url_for('analyzer.serve_analysis_image', analysis_id=analysis.id, variant='face') }}"
+           alt="Cropped 48 by 48 grayscale face passed to the TensorFlow model">
+    </div>
+  </article>
+
+  <article class="card result-image-card">
+    <div class="panel-header" style="margin-bottom: 12px;">
+      <h3>Grad-CAM Focus</h3>
+      <span class="badge badge-warning">Explainable AI</span>
+    </div>
+    {% if analysis.has_gradcam %}
+      <div class="result-img-frame">
+        <img src="{{ url_for('analyzer.serve_analysis_image', analysis_id=analysis.id, variant='gradcam') }}"
+             alt="Grad-CAM heatmap highlighting facial regions that drove the prediction">
+      </div>
+      <p class="gradcam-caption">Warm red/yellow areas influenced the predicted expression most.</p>
+    {% else %}
+      <div class="chart-empty" style="min-height: 180px;">
+        <strong>Heatmap unavailable</strong>
+        <span>Generated automatically for newly analyzed selfies.</span>
+      </div>
+    {% endif %}
+  </article>
+</section>
+
+<!-- Group Selfie Multi-Face Breakdown -->
+{% if analysis.faces and analysis.faces|length > 1 %}
+  <section class="card" style="margin-top: 22px;" aria-labelledby="group-faces-heading">
+    <div class="panel-header">
+      <div>
+        <h3 id="group-faces-heading">Group Photo Breakdown ({{ analysis.faces|length }} Faces Detected)</h3>
+        <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+          Every detected face matches its numbered box on the annotated image above.
+        </p>
+      </div>
+    </div>
+
+    <div class="group-faces-grid">
+      {% for face in analysis.faces %}
+        <article class="face-card">
+          <div class="face-card-head">
+            <strong>Face {{ face.face_index }}</strong>
+            <span class="badge badge-primary">
+              {{ face.emotion_label or 'Unknown' }}
+              {% if face.confidence_percent is not none %}&middot; {{ "%.1f"|format(face.confidence_percent) }}%{% endif %}
+            </span>
+          </div>
+          <div class="face-card-imgs">
+            <img class="result-img-pixelated-inline"
+                 src="{{ url_for('analyzer.serve_face_image', analysis_id=analysis.id, face_index=face.face_index, kind='crop') }}"
+                 alt="Face {{ face.face_index }} 48x48 crop">
+            {% if face.has_gradcam %}
+              <img src="{{ url_for('analyzer.serve_face_image', analysis_id=analysis.id, face_index=face.face_index, kind='gradcam') }}"
+                   alt="Face {{ face.face_index }} Grad-CAM focus heatmap">
+            {% endif %}
+          </div>
+          {% if face.probabilities %}
+            <ul class="face-mini-probs">
+              {% for p in face.probabilities[:3] %}
+                <li>
+                  <span>{{ p.display_label }}</span>
+                  <strong class="tabular">{{ "%.1f"|format(p.confidence_percent) }}%</strong>
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}
+
+<!-- Distribution Chart + Details Grid -->
+<div class="dashboard-grid" style="margin-top: 22px; align-items: start;">
+  <section class="card" aria-labelledby="dist-chart-heading">
+    <div class="panel-header">
+      <h3 id="dist-chart-heading">Emotion Distribution Chart</h3>
+      <span class="badge badge-neutral">All 7 Classes</span>
+    </div>
+
+    <div class="chart-wrap">
+      <canvas
+        id="emotion-distribution-chart"
+        width="640"
+        height="310"
+        data-probabilities='{{ analysis.probabilities|tojson }}'
+        role="img"
+        aria-label="Horizontal bar chart showing predicted facial expression confidence percentages for all seven emotion categories"
+      ></canvas>
+      <div class="chart-tooltip" id="chart-tooltip" hidden></div>
+    </div>
+
+    <div class="scores-table-wrap">
+      <table class="scores-table">
+        <thead>
+          <tr>
+            <th>Expression</th>
+            <th>Confidence Score</th>
+            <th>Distribution</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in analysis.probabilities %}
+            <tr class="{% if item.name == analysis.emotion_name %}is-top{% endif %}">
+              <td>
+                <strong>{{ item.display_label }}</strong>
+                {% if item.name == analysis.emotion_name %}
+                  <span class="badge badge-primary" style="margin-left: 6px;">Top</span>
+                {% endif %}
+              </td>
+              <td class="tabular">{{ "%.2f"|format(item.confidence_percent) }}%</td>
+              <td style="width: 45%;">
+                <div class="stat-track">
+                  <div class="stat-fill" style="width: {{ item.confidence_percent }}%;"></div>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Right Column: Metadata & Actions -->
+  <div style="display: flex; flex-direction: column; gap: 20px;">
+    <section class="card" aria-labelledby="analysis-meta-heading">
+      <div class="panel-header">
+        <h3 id="analysis-meta-heading">Analysis Details</h3>
+      </div>
+
+      <ul class="status-list" style="margin-bottom: 20px;">
+        <li class="status-item">
+          <span>Analysis ID</span>
+          <strong class="tabular">#{{ analysis.id }}</strong>
+        </li>
+        <li class="status-item">
+          <span>Date &amp; Time</span>
+          <strong class="tabular">{{ analysis.analysis_date }} {{ analysis.analysis_time }}</strong>
+        </li>
+        <li class="status-item">
+          <span>Faces Detected</span>
+          <strong class="tabular">{{ analysis.face_count }}</strong>
+        </li>
+        <li class="status-item">
+          <span>Context Tag</span>
+          <strong>{{ analysis.context_tag or 'None' }}</strong>
+        </li>
+        <li class="status-item">
+          <span>Model Version</span>
+          <strong class="tabular" style="font-size: 12px;">{{ analysis.model_version or '—' }}</strong>
+        </li>
+        <li class="status-item">
+          <span>Inference Time</span>
+          <strong class="tabular">{{ analysis.inference_time_ms if analysis.inference_time_ms is not none else '—' }} ms</strong>
+        </li>
+      </ul>
+
+      <div style="display: flex; flex-direction: column; gap: 10px;">
+        <a href="{{ url_for('assistant.chat_page', from_analysis=analysis.id) }}" class="btn btn-primary btn-block">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-assistant"></use></svg>
+          <span>Get AI Support &amp; Tips</span>
+        </a>
+        <button type="button" class="btn btn-secondary btn-block" data-open-dialog="share-result-dialog">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-share"></use></svg>
+          <span>Share Result Card</span>
+        </button>
+        <a href="{{ url_for('analyzer.compare', a=analysis.id) }}" class="btn btn-secondary btn-block">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-chart"></use></svg>
+          <span>Compare With Another Analysis</span>
+        </a>
+        <form method="post" action="{{ url_for('dashboard.create_report', analysis_id=analysis.id) }}" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-secondary btn-block">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-download"></use></svg>
+            <span>Download Individual Analysis</span>
+          </button>
+        </form>
+        <a href="{{ url_for('dashboard.home') }}" class="btn btn-ghost btn-block">Back to Dashboard</a>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="tag-heading">
+      <div class="panel-header" style="margin-bottom: 12px;">
+        <h3 id="tag-heading">Context Tag</h3>
+      </div>
+      <form method="post" action="{{ url_for('analyzer.save_context_tag', analysis_id=analysis.id) }}" style="display: flex; flex-direction: column; gap: 10px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <select name="context_tag" class="form-input" aria-label="Select context tag for this analysis">
+          <option value="">No tag</option>
+          {% for tag in context_tags %}
+            <option value="{{ tag }}" {% if analysis.context_tag == tag %}selected{% endif %}>{{ tag }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-secondary btn-sm btn-block">Save Context Tag</button>
+      </form>
+    </section>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+
+<!-- Share Result Card Dialog -->
+{% set share_payload = {
+  "id": analysis.id,
+  "emotion": analysis.emotion_label or "Unknown",
+  "confidence": ("%.2f"|format(analysis.confidence_percent) ~ "%") if analysis.confidence_percent is not none else "N/A",
+  "date": analysis.analysis_date,
+  "time": analysis.analysis_time,
+  "context_tag": analysis.context_tag or "",
+  "face_count": analysis.face_count,
+  "faces": analysis.faces | map(attribute='emotion_label') | list,
+  "top_scores": analysis.probabilities[:5]
+} %}
+<dialog id="share-result-dialog" class="share-dialog" aria-labelledby="share-result-title"
+        data-share-result='{{ share_payload|tojson }}'>
+  <div class="share-dialog-inner">
+    <div class="share-dialog-head">
+      <div>
+        <h3 id="share-result-title">Share Analysis Result</h3>
+        <p class="share-dialog-sub">Share a clean summary card — your private selfie URL is never exposed.</p>
+      </div>
+      <button type="button" class="alert-close" data-close-dialog="share-result-dialog" aria-label="Close share result dialog">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-close"></use></svg>
+      </button>
+    </div>
+
+    <div class="share-preview-wrap">
+      <canvas id="share-card-canvas" width="900" height="620" aria-label="Preview of downloadable emotion analysis share card"></canvas>
+    </div>
+
+    <div class="share-link-group">
+      <label class="form-label" for="share-result-text">Shareable Text Summary</label>
+      <textarea id="share-result-text" class="form-input share-textarea" rows="4" readonly></textarea>
+    </div>
+
+    <div class="share-actions-grid">
+      <button type="button" class="btn btn-primary btn-block" id="native-share-result-btn">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-share"></use></svg>
+        <span>Share</span>
+      </button>
+      <a class="btn btn-whatsapp btn-block" id="whatsapp-share-result-btn" href="#" target="_blank" rel="noopener noreferrer">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-send"></use></svg>
+        <span>WhatsApp</span>
+      </a>
+      <button type="button" class="btn btn-secondary btn-block" id="copy-result-text-btn">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-copy"></use></svg>
+        <span>Copy Text</span>
+      </button>
+      <button type="button" class="btn btn-secondary btn-block" id="download-share-card-btn">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-download"></use></svg>
+        <span>Save Card PNG</span>
+      </button>
+    </div>
+  </div>
+</dialog>
+{% endblock %}

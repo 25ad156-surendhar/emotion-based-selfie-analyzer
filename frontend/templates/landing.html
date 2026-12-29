@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+
+{% block title %}{{ app_name }} — Facial Expression Classification{% endblock %}
+
+{% block body %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+
+<header class="site-header">
+  <div class="container nav-row">
+    <a class="brand" href="{{ url_for('main.landing') }}">
+      <span class="brand-mark" aria-hidden="true">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-brand"></use></svg>
+      </span>
+      <span>{{ app_name }}</span>
+    </a>
+
+    <nav aria-label="Primary navigation">
+      <ul class="nav-links">
+        <li><a href="#how-it-works">How It Works</a></li>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#security">Security</a></li>
+      </ul>
+    </nav>
+
+    <div class="nav-actions">
+      {% if current_user %}
+        <a href="{{ url_for('dashboard.home') }}" class="btn btn-primary btn-sm">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-dashboard"></use></svg>
+          <span>Dashboard</span>
+        </a>
+      {% else %}
+        <a href="{{ url_for('auth.login') }}" class="btn btn-ghost btn-sm">Login</a>
+        <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-sm">Register</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+
+<main id="main-content">
+  <div class="container" style="padding-top: 16px;">
+    {% include "partials/alerts.html" %}
+  </div>
+
+  <!-- Hero Section -->
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <span class="badge badge-primary">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-sparkles"></use></svg>
+          <span>AI-Powered Facial Expression Analysis</span>
+        </span>
+
+        <h1 class="hero-title">
+          Emotion-Based<br>
+          <span>Selfie Analyzer</span>
+        </h1>
+
+        <p class="hero-lead">
+          Selfies capture subtle human emotions. Upload a photo to detect faces with OpenCV,
+          classify expressions across the 7 FER-2013 emotion categories using TensorFlow &amp; Keras,
+          visualize probabilities, and export structured PDF reports.
+        </p>
+
+        <div class="hero-cta">
+          {% if current_user %}
+            <a href="{{ url_for('dashboard.home') }}" class="btn btn-primary btn-lg">
+              <span>Open Dashboard</span>
+              <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-arrow-right"></use></svg>
+            </a>
+            <a href="{{ url_for('dashboard.profile') }}" class="btn btn-secondary btn-lg">Manage Profile</a>
+          {% else %}
+            <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-lg">
+              <span>Create Account</span>
+              <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-arrow-right"></use></svg>
+            </a>
+            <a href="{{ url_for('auth.login') }}" class="btn btn-secondary btn-lg">Login</a>
+          {% endif %}
+        </div>
+
+        <div class="hero-meta">
+          <span class="hero-meta-item">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-shield"></use></svg>
+            Session &amp; CSRF Protected
+          </span>
+          <span class="hero-meta-item">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-database"></use></svg>
+            MySQL Account Storage
+          </span>
+          <span class="hero-meta-item">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-cpu"></use></svg>
+            FER-2013 7-Class Pipeline
+          </span>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <img src="{{ url_for('static', filename='images/hero-visual.svg') }}"
+             alt="Diagram illustrating OpenCV 48x48 preprocessing, Keras CNN pipeline, 7 emotion classes, MySQL storage, and PDF reports"
+             width="520" height="380">
+      </div>
+    </div>
+  </section>
+
+  <!-- How It Works -->
+  <section id="how-it-works" class="section section-alt">
+    <div class="container">
+      <div class="section-head">
+        <span class="badge badge-neutral">Workflow</span>
+        <h2>How It Works</h2>
+        <p>A clean end-to-end pipeline built for transparent, verifiable emotion classification.</p>
+      </div>
+
+      <div class="steps-grid">
+        <article class="card card-hover step-card">
+          <span class="step-num tabular">01</span>
+          <h3>Upload &amp; Pre-Process</h3>
+          <p>
+            Authenticated users upload a selfie. OpenCV locates the frontal face using a
+            Haar cascade, converts it to grayscale, and resizes it to 48×48 to match FER-2013.
+          </p>
+        </article>
+
+        <article class="card card-hover step-card">
+          <span class="step-num tabular">02</span>
+          <h3>Classify 7 Expressions</h3>
+          <p>
+            A trained TensorFlow/Keras CNN evaluates the face crop across angry, disgust, fear,
+            happy, neutral, sad, and surprise classes—handling class imbalance transparently.
+          </p>
+        </article>
+
+        <article class="card card-hover step-card">
+          <span class="step-num tabular">03</span>
+          <h3>Visualize &amp; Export</h3>
+          <p>
+            Results and history are stored securely per user in MySQL, displayed inside your
+            personal dashboard with probability charts, and exportable as ReportLab PDFs.
+          </p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section id="features" class="section">
+    <div class="container">
+      <div class="section-head">
+        <span class="badge badge-primary">Capabilities</span>
+        <h2>Built Like a Production AI Workspace</h2>
+        <p>Every layer is cleanly separated—zero frameworks, zero fake metrics, and real backend persistence.</p>
+      </div>
+
+      <div class="features-grid">
+        <article class="card card-hover feature-card">
+          <span class="feature-icon">
+            <svg class="icon icon-lg" aria-hidden="true"><use href="{{ icons }}#icon-cpu"></use></svg>
+          </span>
+          <h3>FER-2013 ML Pipeline</h3>
+          <p>Non-destructive dataset inspection, stratified validation splits, and training-only class weighting for minority emotions like disgust.</p>
+        </article>
+
+        <article class="card card-hover feature-card">
+          <span class="feature-icon cyan">
+            <svg class="icon icon-lg" aria-hidden="true"><use href="{{ icons }}#icon-chart"></use></svg>
+          </span>
+          <h3>Personal Analytics Dashboard</h3>
+          <p>Track total selfies analyzed, most frequent expression, latest prediction, and per-emotion distribution straight from MySQL.</p>
+        </article>
+
+        <article class="card card-hover feature-card">
+          <span class="feature-icon emerald">
+            <svg class="icon icon-lg" aria-hidden="true"><use href="{{ icons }}#icon-file-text"></use></svg>
+          </span>
+          <h3>ReportLab PDF Export</h3>
+          <p>Generate downloadable, structured analysis reports documenting timestamps, dominant emotions, and full class probabilities.</p>
+        </article>
+
+        <article class="card card-hover feature-card">
+          <span class="feature-icon">
+            <svg class="icon icon-lg" aria-hidden="true"><use href="{{ icons }}#icon-shield"></use></svg>
+          </span>
+          <h3>Secure Authentication</h3>
+          <p>Salted scrypt password hashing, HttpOnly Flask sessions, per-session CSRF protection, and strict server-side input validation.</p>
+        </article>
+
+        <article class="card card-hover feature-card">
+          <span class="feature-icon cyan">
+            <svg class="icon icon-lg" aria-hidden="true"><use href="{{ icons }}#icon-database"></use></svg>
+          </span>
+          <h3>Parameterized MySQL Storage</h3>
+          <p>All user records, reset tokens, analyses, and emotion scores use parameterized queries and normalized foreign-key constraints.</p>
+        </article>
+
+        <article class="card card-hover feature-card">
+          <span class="feature-icon emerald">
+            <svg class="icon icon-lg" aria-hidden="true"><use href="{{ icons }}#icon-camera"></use></svg>
+          </span>
+          <h3>Responsive Pure Web UI</h3>
+          <p>Crafted strictly with semantic HTML5, modern CSS3, Vanilla JavaScript, and locally hosted SVG icons for fast offline-ready loading.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Security / CTA -->
+  <section id="security" class="section" style="padding-top: 12px;">
+    <div class="container">
+      <div class="cta-banner">
+        <h2>Ready to Explore Your Expression Dashboard?</h2>
+        <p>
+          Create a personal account backed by MySQL to manage your profile and prepare for
+          real FER-2013 emotion analysis—with zero mock data.
+        </p>
+        <div class="hero-cta" style="justify-content: center; margin-bottom: 0;">
+          {% if current_user %}
+            <a href="{{ url_for('dashboard.home') }}" class="btn btn-primary btn-lg">Go to Dashboard</a>
+          {% else %}
+            <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-lg">Register Free Account</a>
+            <a href="{{ url_for('auth.login') }}" class="btn btn-secondary btn-lg">Sign In</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-row">
+    <span>&copy; {{ app_name }} &mdash; Flask &middot; TensorFlow/Keras &middot; OpenCV &middot; MySQL &middot; ReportLab</span>
+    <span>No fake predictions or placeholder datasets.</span>
+  </div>
+</footer>
+{% endblock %}

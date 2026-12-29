@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}{{ code }} — {{ title }} | {{ app_name }}{% endblock %}
+
+{% block body %}
+<main id="main-content" class="error-page">
+  <div class="card error-card">
+    <div class="error-code tabular">{{ code }}</div>
+    <h1>{{ title }}</h1>
+    <p style="color: var(--text-secondary); margin-bottom: 24px;">{{ message }}</p>
+    <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+      <a href="{{ url_for('main.landing') }}" class="btn btn-primary">Return Home</a>
+      {% if current_user %}
+        <a href="{{ url_for('dashboard.home') }}" class="btn btn-secondary">Open Dashboard</a>
+      {% else %}
+        <a href="{{ url_for('auth.login') }}" class="btn btn-secondary">Login</a>
+      {% endif %}
+    </div>
+  </div>
+</main>
+{% endblock %}

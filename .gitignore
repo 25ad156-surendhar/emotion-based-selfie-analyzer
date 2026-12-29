@@ -1,0 +1,55 @@
+# Environment & Secrets
+.env
+.env.local
+*.pem
+*.key
+database/*.db
+database/*.db-journal
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Raw Dataset (large files - never commit or modify original data)
+dataset/raw/*
+!dataset/raw/.gitkeep
+dataset/train/
+dataset/test/
+
+# Generated Dataset Splits & Inspection Artifacts (regenerate locally)
+dataset/splits/*
+!dataset/splits/.gitkeep
+dataset/inspection/*
+!dataset/inspection/.gitkeep
+
+# Trained Models (store via releases / model registry / LFS)
+models/*
+!models/.gitkeep
+
+# User Uploads (privacy sensitive)
+uploads/*
+!uploads/.gitkeep
+
+# Generated PDF Reports (runtime output)
+reports/*
+!reports/.gitkeep
+
+# ML Evaluation Outputs
+ml/evaluation/*
+!ml/evaluation/.gitkeep
+
+# Logs & OS Artifacts
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/

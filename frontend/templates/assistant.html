@@ -1,0 +1,135 @@
+{% extends "partials/app_shell.html" %}
+
+{% block title %}Emotion AI Assistant — {{ app_name }}{% endblock %}
+{% block page_title %}Emotion AI Assistant{% endblock %}
+
+{% block app_content %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+
+{% if db_warning %}
+  <div class="alert alert-warning" role="alert" style="margin-bottom: 20px;">
+    <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-alert-circle"></use></svg>
+    <div class="alert-content">{{ db_warning }}</div>
+  </div>
+{% endif %}
+
+<div class="assistant-shell">
+  <section class="card chat-card" aria-labelledby="assistant-heading">
+    <div class="panel-header chat-header">
+      <div class="chat-title-group">
+        <span class="chat-avatar-badge" aria-hidden="true">💬</span>
+        <div>
+          <h3 id="assistant-heading">Emotion AI Assistant</h3>
+          <p class="chat-subtitle">
+            Ask any doubt, get situation-based support &amp; real selfie analytics
+          </p>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        {% if gemini_active %}
+          <span class="badge badge-success">Gemini AI Active</span>
+        {% else %}
+          <span class="badge badge-neutral">Built-In Mode</span>
+        {% endif %}
+        <form method="post" action="{{ url_for('assistant.clear_chat') }}" data-confirm="Clear your saved conversation history?" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-ghost btn-sm" id="clear-chat-btn">Clear Chat</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="chat-messages" id="chat-messages" aria-live="polite" aria-label="Chat conversation">
+      {% for msg in messages %}
+        <div class="chat-entry {{ msg.role }}">
+          {% if msg.role == 'bot' and (msg.emoji or msg.emotion_label) %}
+            <span class="chat-emotion-pill emo-{{ msg.emotion or 'general' }}">
+              <span aria-hidden="true">{{ msg.emoji or '💬' }}</span>
+              <span>{{ msg.emotion_label or 'Emotion AI Assistant' }}</span>
+            </span>
+          {% endif %}
+          <div class="chat-msg {{ msg.role }}">{{ msg.text }}</div>
+          <span class="chat-time tabular">{{ msg.timestamp }}</span>
+        </div>
+      {% endfor %}
+    </div>
+
+    <form
+      id="assistant-form"
+      method="post"
+      action="{{ url_for('assistant.send_message') }}"
+      class="chat-form"
+      autocomplete="off"
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input
+        id="assistant-input"
+        name="question"
+        type="text"
+        class="form-input"
+        placeholder="Ask any doubt, share a situation, or check your selfie results..."
+        maxlength="1000"
+        required
+        aria-label="Message Emotion AI Assistant"
+      >
+      <button type="submit" id="assistant-submit-btn" class="btn btn-primary">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-send"></use></svg>
+        <span>Send</span>
+      </button>
+    </form>
+  </section>
+
+  <aside style="display: flex; flex-direction: column; gap: 18px;">
+    <section class="card">
+      <div class="panel-header">
+        <h3>Try Sharing a Situation</h3>
+      </div>
+      <div class="prompt-chips">
+        <button type="button" class="prompt-chip" data-prompt-chip="In a few minutes I have an exam, but I have not prepared. How do I handle my fear?">😟 Unprepared for an exam soon</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="I am afraid of speaking on stage.">😟 Afraid of speaking on stage</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="I am sad because my friend ignored me.">💙 Friend ignored me</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="I am angry because someone insulted me.">😠 Someone insulted me</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="I am afraid about my future.">😟 Worried about my future</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="I just passed my interview and feel really happy!">😊 Passed an interview!</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="My plans were suddenly cancelled and I'm shocked.">😲 Unexpected plan change</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="Someone toxic keeps making me uncomfortable.">😣 Setting a healthy boundary</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="I feel bored and want to be productive today.">😌 Feeling neutral &amp; want goals</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="panel-header">
+        <h3>Ask Any Doubt</h3>
+      </div>
+      <div class="prompt-chips">
+        <button type="button" class="prompt-chip" data-prompt-chip="What is a CNN and how does it detect emotions?">💡 What is a CNN?</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="What is 25 * 4 + 10?">💡 Calculate 25 × 4 + 10</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="What is the difference between list and tuple in Python?">💡 Python list vs tuple</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="How to study smarter with active recall?">💡 How to study smarter</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="panel-header">
+        <h3>Your Selfie Data</h3>
+      </div>
+      <div class="prompt-chips">
+        <button type="button" class="prompt-chip" data-prompt-chip="Explain my latest prediction.">📊 Explain my latest prediction</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="How many selfies have I analyzed?">📊 How many selfies analyzed?</button>
+        <button type="button" class="prompt-chip" data-prompt-chip="Show my analysis history.">📊 Show my analysis history</button>
+      </div>
+    </section>
+
+    <div class="disclaimer-box" role="note">
+      <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-shield"></use></svg>
+      <div>
+        <strong>Supportive Companion, Not Medical Care:</strong> Suggestions are practical
+        everyday tips, not medical or mental-health diagnoses. Facial-expression predictions
+        do not prove actual feelings. If you are in serious distress, please reach out to a
+        trusted person or helpline.
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script src="{{ url_for('static', filename='js/assistant.js') }}" defer></script>
+{% endblock %}

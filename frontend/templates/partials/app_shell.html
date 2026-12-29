@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+
+{% block body %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+{% set user_initials = (current_user.full_name.split()[0][0] ~ (current_user.full_name.split()[-1][0] if current_user.full_name.split()|length > 1 else '')) if current_user and current_user.full_name else 'U' %}
+
+<div class="app-shell">
+  <aside class="sidebar" id="app-sidebar" aria-label="Application navigation">
+    <div class="sidebar-brand">
+      <a class="brand" href="{{ url_for('dashboard.home') }}">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-brand"></use></svg>
+        </span>
+        <span>EmotionAI</span>
+      </a>
+      <button type="button" class="sidebar-close" data-sidebar-close aria-label="Close navigation menu">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-close"></use></svg>
+      </button>
+    </div>
+
+    <div class="sidebar-section-label">Menu</div>
+    <nav class="sidebar-nav" aria-label="Sidebar navigation">
+      <a href="{{ url_for('dashboard.home') }}" class="sidebar-link {% if active_nav == 'dashboard' %}is-active{% endif %}">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-dashboard"></use></svg>
+        <span>Dashboard</span>
+      </a>
+      <a href="{{ url_for('analyzer.analyze') }}" class="sidebar-link {% if active_nav == 'analyze' %}is-active{% endif %}">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-upload"></use></svg>
+        <span>Analyze Selfie</span>
+      </a>
+      <a href="{{ url_for('analyzer.analyze', mode='camera') }}" class="sidebar-link {% if active_nav == 'camera' %}is-active{% endif %}">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-video"></use></svg>
+        <span>Live Camera</span>
+      </a>
+      <a href="{{ url_for('dashboard.history') }}" class="sidebar-link {% if active_nav == 'history' %}is-active{% endif %}">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-history"></use></svg>
+        <span>Analysis History</span>
+      </a>
+      <a href="{{ url_for('dashboard.analytics') }}" class="sidebar-link {% if active_nav == 'analytics' %}is-active{% endif %}">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-pie"></use></svg>
+        <span>Emotion Analytics</span>
+      </a>
+      <a href="{{ url_for('assistant.chat_page') }}" class="sidebar-link {% if active_nav == 'assistant' %}is-active{% endif %}">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-assistant"></use></svg>
+        <span>AI Assistant</span>
+      </a>
+      <a href="{{ url_for('dashboard.reports') }}" class="sidebar-link {% if active_nav == 'reports' %}is-active{% endif %}">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-file-text"></use></svg>
+        <span>Reports</span>
+      </a>
+      <a href="{{ url_for('dashboard.profile') }}" class="sidebar-link {% if active_nav == 'profile' %}is-active{% endif %}">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-user"></use></svg>
+        <span>My Profile</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <button type="button" id="install-app-btn" class="btn btn-primary btn-sm btn-block" hidden style="margin-bottom: 10px;">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-download"></use></svg>
+        <span>Install App</span>
+      </button>
+
+      <div class="sidebar-user">
+        <span class="avatar" aria-hidden="true">{{ user_initials }}</span>
+        <div class="sidebar-user-meta">
+          <div class="sidebar-user-name">{{ current_user.full_name }}</div>
+          <div class="sidebar-user-handle">@{{ current_user.username }}</div>
+        </div>
+      </div>
+
+      <form method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="sidebar-logout-btn">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-logout"></use></svg>
+          <span>Logout</span>
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="sidebar-backdrop" data-sidebar-close aria-hidden="true"></div>
+
+  <div class="app-main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="menu-toggle" data-sidebar-open aria-controls="app-sidebar" aria-expanded="false" aria-label="Open navigation menu">
+          <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-menu"></use></svg>
+        </button>
+        <h1 class="topbar-title">{% block page_title %}Dashboard{% endblock %}</h1>
+      </div>
+
+      <div class="topbar-right">
+        <button type="button" class="btn btn-secondary btn-sm" data-open-dialog="share-app-dialog" aria-label="Share EmotionAI app">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-share"></use></svg>
+          <span class="hide-on-xs">Share</span>
+        </button>
+        <a href="{{ url_for('analyzer.analyze') }}" class="btn btn-primary btn-sm">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-camera"></use></svg>
+          <span>Analyze Selfie</span>
+        </a>
+        <a href="{{ url_for('dashboard.profile') }}" class="avatar" aria-label="Open profile for {{ current_user.full_name }}">{{ user_initials }}</a>
+      </div>
+    </header>
+
+    <main id="main-content" class="page-content">
+      {% include "partials/alerts.html" %}
+      {% block app_content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<!-- Global Share App Dialog -->
+<dialog id="share-app-dialog" class="share-dialog" aria-labelledby="share-app-title">
+  <div class="share-dialog-inner">
+    <div class="share-dialog-head">
+      <div>
+        <h3 id="share-app-title">Share EmotionAI</h3>
+        <p class="share-dialog-sub">Open this app on another phone, laptop, or app.</p>
+      </div>
+      <button type="button" class="alert-close" data-close-dialog="share-app-dialog" aria-label="Close share dialog">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-close"></use></svg>
+      </button>
+    </div>
+
+    <div class="share-link-group">
+      <label class="form-label" for="share-app-url">App Link</label>
+      <div class="share-copy-row">
+        <input id="share-app-url" type="text" class="form-input tabular" readonly value="{{ share_lan_url or '' }}">
+        <button type="button" class="btn btn-secondary btn-sm" id="copy-app-url-btn">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-copy"></use></svg>
+          <span>Copy</span>
+        </button>
+      </div>
+      <p class="field-hint" id="share-app-hint">
+        {% if share_lan_url %}
+          Same Wi-Fi link detected. Start with <code>start_mobile.bat</code> so other devices can connect.
+        {% else %}
+          Uses the current browser address. Run <code>start_mobile.bat</code> to share on your local Wi-Fi.
+        {% endif %}
+      </p>
+    </div>
+
+    <div class="share-actions-grid">
+      <button type="button" class="btn btn-primary btn-block" id="native-share-app-btn">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-share"></use></svg>
+        <span>Share via Device</span>
+      </button>
+      <a class="btn btn-whatsapp btn-block" id="whatsapp-share-app-btn" href="#" target="_blank" rel="noopener noreferrer">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-send"></use></svg>
+        <span>WhatsApp</span>
+      </a>
+    </div>
+
+    <div class="share-note-box">
+      <strong>Privacy note:</strong> Sharing the app link never shares your private selfies or analysis records — every user signs in to their own private workspace.
+    </div>
+  </div>
+</dialog>
+
+<script src="{{ url_for('static', filename='js/share.js') }}" defer></script>
+{% endblock %}

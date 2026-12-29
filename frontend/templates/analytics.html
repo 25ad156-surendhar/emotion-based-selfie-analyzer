@@ -1,0 +1,237 @@
+{% extends "partials/app_shell.html" %}
+
+{% block title %}Emotion Analytics — {{ app_name }}{% endblock %}
+{% block page_title %}Emotion Analytics{% endblock %}
+
+{% block app_content %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+
+{% if db_warning %}
+  <div class="alert alert-warning" role="alert" style="margin-bottom: 20px;">
+    <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-alert-circle"></use></svg>
+    <div class="alert-content">{{ db_warning }}</div>
+  </div>
+{% endif %}
+
+<!-- Action Header -->
+<div class="panel-header" style="margin-bottom: 20px;">
+  <div>
+    <h2 style="font-size: 20px; margin: 0 0 4px;">Personal Expression Analytics</h2>
+    <p style="font-size: 13.5px; color: var(--text-secondary); margin: 0;">
+      Real statistics and Chart.js visualizations computed directly from your MySQL records.
+    </p>
+  </div>
+  <form method="post" action="{{ url_for('dashboard.create_full_report') }}" style="margin:0;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-primary btn-sm">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-download"></use></svg>
+      <span>Download Full Report</span>
+    </button>
+  </form>
+</div>
+
+<!-- Core Analytics KPIs -->
+<section class="kpi-grid-4" aria-label="Core analytics metrics">
+  <article class="card kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Total Analysis Count</span>
+      <span class="kpi-icon indigo">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-camera"></use></svg>
+      </span>
+    </div>
+    <div class="kpi-value tabular">{{ stats.total_analyses }}</div>
+    <div class="kpi-sub">Stored in MySQL for your account</div>
+  </article>
+
+  <article class="card kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Most Frequent Expression</span>
+      <span class="kpi-icon emerald">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-sparkles"></use></svg>
+      </span>
+    </div>
+    <div class="kpi-value {% if not stats.top_emotion %}kpi-value-sm{% endif %}">
+      {{ stats.top_emotion.display_label if stats.top_emotion else '—' }}
+    </div>
+    <div class="kpi-sub">
+      {% if stats.top_emotion %}
+        {{ stats.top_emotion.occurrence_count }} prediction{{ '' if stats.top_emotion.occurrence_count == 1 else 's' }}
+      {% else %}
+        No records yet
+      {% endif %}
+    </div>
+  </article>
+
+  <article class="card kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Least Frequent Expression</span>
+      <span class="kpi-icon amber">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-clock"></use></svg>
+      </span>
+    </div>
+    <div class="kpi-value {% if not stats.least_emotion %}kpi-value-sm{% endif %}">
+      {{ stats.least_emotion.display_label if stats.least_emotion else '—' }}
+    </div>
+    <div class="kpi-sub">
+      {% if stats.least_emotion %}
+        {{ stats.least_emotion.occurrence_count }} prediction{{ '' if stats.least_emotion.occurrence_count == 1 else 's' }}
+      {% else %}
+        No records yet
+      {% endif %}
+    </div>
+  </article>
+
+  <article class="card kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Average Top Confidence</span>
+      <span class="kpi-icon cyan">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-chart"></use></svg>
+      </span>
+    </div>
+    <div class="kpi-value tabular">
+      {% if stats.summary.avg_confidence_percent is not none %}
+        {{ "%.2f"|format(stats.summary.avg_confidence_percent) }}%
+      {% else %}
+        &mdash;
+      {% endif %}
+    </div>
+    <div class="kpi-sub">Mean across all recorded analyses</div>
+  </article>
+</section>
+
+<!-- 4 Chart.js Visualizations -->
+<section class="charts-grid-2" id="analytics-charts-root"
+         data-analytics='{{ {
+           "distribution": stats.charts.distribution,
+           "frequency": stats.charts.frequency,
+           "daily": stats.charts.over_time,
+           "weekly": stats.charts.weekly_activity,
+           "monthly": stats.charts.monthly_activity
+         }|tojson }}'
+         style="margin-bottom: 22px;" aria-label="Chart.js analytics visualizations">
+
+  <article class="card chart-card">
+    <div class="panel-header">
+      <h3>Emotion Distribution</h3>
+      <span class="badge badge-neutral">Doughnut</span>
+    </div>
+    {% if stats.total_analyses > 0 %}
+      <div class="chartjs-box">
+        <canvas id="cjs-distribution" aria-label="Emotion distribution chart"></canvas>
+      </div>
+    {% else %}
+      <div class="chart-empty">
+        <strong>No distribution data yet</strong>
+        <span>Analyze selfies to view real emotion distribution.</span>
+      </div>
+    {% endif %}
+  </article>
+
+  <article class="card chart-card">
+    <div class="panel-header">
+      <h3>Daily Analysis Statistics</h3>
+      <span class="badge badge-neutral">Last 30 Days</span>
+    </div>
+    {% if stats.total_analyses > 0 %}
+      <div class="chartjs-box">
+        <canvas id="cjs-daily" aria-label="Daily analysis statistics chart"></canvas>
+      </div>
+    {% else %}
+      <div class="chart-empty">
+        <strong>No daily activity yet</strong>
+        <span>Daily counts will populate from MySQL automatically.</span>
+      </div>
+    {% endif %}
+  </article>
+
+  <article class="card chart-card">
+    <div class="panel-header">
+      <h3>Weekly Analysis Statistics</h3>
+      <span class="badge badge-neutral">Last 7 Days</span>
+    </div>
+    {% if stats.summary.analyses_last_7_days > 0 %}
+      <div class="chartjs-box">
+        <canvas id="cjs-weekly" aria-label="Weekly analysis statistics chart"></canvas>
+      </div>
+    {% else %}
+      <div class="chart-empty">
+        <strong>No activity this week</strong>
+        <span>Completed analyses in the past 7 days will show here.</span>
+      </div>
+    {% endif %}
+  </article>
+
+  <article class="card chart-card">
+    <div class="panel-header">
+      <h3>Monthly Analysis Statistics</h3>
+      <span class="badge badge-neutral">Last 12 Months</span>
+    </div>
+    {% if stats.summary.analyses_last_12_months > 0 %}
+      <div class="chartjs-box">
+        <canvas id="cjs-monthly" aria-label="Monthly analysis statistics chart"></canvas>
+      </div>
+    {% else %}
+      <div class="chart-empty">
+        <strong>No monthly activity yet</strong>
+        <span>Monthly totals over the last 12 months appear here.</span>
+      </div>
+    {% endif %}
+  </article>
+</section>
+
+<!-- Detailed 7-Class Table -->
+<section class="card" style="margin-bottom: 22px;">
+  <div class="panel-header">
+    <h3>Detailed 7-Class Breakdown</h3>
+    <span class="badge badge-neutral">Actual MySQL Aggregation</span>
+  </div>
+
+  <div class="data-table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Expression Category</th>
+          <th>Count</th>
+          <th>Share</th>
+          <th>Avg. Confidence</th>
+          <th style="width: 34%;">Visual Proportion</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in stats.emotion_stats %}
+          <tr>
+            <td><strong>{{ item.display_label }}</strong></td>
+            <td class="tabular">{{ item.count }}</td>
+            <td class="tabular">{{ item.percentage }}%</td>
+            <td class="tabular">
+              {% if item.avg_confidence_percent is not none %}
+                {{ "%.2f"|format(item.avg_confidence_percent) }}%
+              {% else %}
+                &mdash;
+              {% endif %}
+            </td>
+            <td>
+              <div class="stat-track">
+                <div class="stat-fill" style="width: {{ item.percentage }}%;"></div>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="disclaimer-box" role="note">
+  <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-shield"></use></svg>
+  <div>
+    <strong>Data Integrity:</strong> All statistics and charts come strictly from real MySQL
+    records belonging to your account. Predictions represent estimated facial expressions,
+    not guaranteed descriptions of actual feelings.
+  </div>
+</div>
+
+<!-- Chart.js (with clean automatic offline fallback in analytics_charts.js) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+<script src="{{ url_for('static', filename='js/analytics_charts.js') }}" defer></script>
+{% endblock %}

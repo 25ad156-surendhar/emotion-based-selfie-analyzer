@@ -1,0 +1,20 @@
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="alerts-stack" role="status" aria-live="polite">
+      {% for category, message in messages %}
+        {% set alert_type = category if category in ('success', 'error', 'warning', 'info') else 'info' %}
+        <div class="alert alert-{{ alert_type }}" data-alert>
+          <svg class="icon" aria-hidden="true">
+            <use href="{{ url_for('static', filename='images/icons.svg') }}#{% if alert_type == 'success' %}icon-check-circle{% else %}icon-alert-circle{% endif %}"></use>
+          </svg>
+          <div class="alert-content">{{ message }}</div>
+          <button type="button" class="alert-close" data-alert-dismiss aria-label="Dismiss notification">
+            <svg class="icon icon-sm" aria-hidden="true">
+              <use href="{{ url_for('static', filename='images/icons.svg') }}#icon-close"></use>
+            </svg>
+          </button>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
