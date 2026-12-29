@@ -8,6 +8,7 @@
 # --- Web Backend ---
 Flask>=3.0.0
 Werkzeug>=3.0.0
+gunicorn>=22.0.0
 
 # --- Machine Learning & Deep Learning ---
 tensorflow>=2.16.1
@@ -15,8 +16,8 @@ keras>=3.0.0
 numpy>=1.26.0
 scikit-learn>=1.4.0
 
-# --- Image Processing ---
-opencv-python>=4.9.0
+# --- Image Processing (headless for Linux/Render servers; no libGL required) ---
+opencv-python-headless>=4.9.0
 Pillow>=10.2.0
 
 # --- Database (MySQL) ---

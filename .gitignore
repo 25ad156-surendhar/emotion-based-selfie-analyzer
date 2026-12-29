@@ -21,6 +21,7 @@ dataset/raw/*
 !dataset/raw/.gitkeep
 dataset/train/
 dataset/test/
+dataset/*.zip
 
 # Generated Dataset Splits & Inspection Artifacts (regenerate locally)
 dataset/splits/*
@@ -28,9 +29,13 @@ dataset/splits/*
 dataset/inspection/*
 !dataset/inspection/.gitkeep
 
-# Trained Models (store via releases / model registry / LFS)
+# Trained Models (include only the compact inference artifacts needed for deployment)
 models/*
 !models/.gitkeep
+!models/emotion_cnn_best.keras
+!models/class_indices.json
+!models/index_to_class.json
+!models/face_detection_yunet_2023mar.onnx
 
 # User Uploads (privacy sensitive)
 uploads/*

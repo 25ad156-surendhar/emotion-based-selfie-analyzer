@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import timedelta
 from pathlib import Path
 import socket
+import sqlite3
 
 from flask import Flask, g, jsonify, render_template, send_from_directory, session
 
@@ -41,10 +42,43 @@ def _detect_lan_ip() -> str | None:
     return None
 
 
+def _ensure_sqlite_initialized(cfg: type[Config]) -> None:
+    """Create SQLite tables automatically on first boot (essential for fresh cloud deploys)."""
+    if cfg.DB_ENGINE != "sqlite":
+        return
+    db_path = Path(cfg.SQLITE_PATH)
+    schema_path = Path(cfg.DATABASE_DIR) / "schema_sqlite.sql"
+    if not schema_path.is_file():
+        return
+    needs_init = not db_path.is_file()
+    if not needs_init:
+        try:
+            conn = sqlite3.connect(str(db_path))
+            try:
+                cur = conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name='users'"
+                )
+                needs_init = cur.fetchone() is None
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            needs_init = True
+    if needs_init:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        sql_script = schema_path.read_text(encoding="utf-8")
+        conn = sqlite3.connect(str(db_path))
+        try:
+            conn.executescript(sql_script)
+            conn.commit()
+        finally:
+            conn.close()
+
+
 def create_app(config_class: type[Config] | None = None) -> Flask:
     """Create and configure the Flask application instance."""
     cfg = config_class or get_config()
     cfg.ensure_runtime_dirs()
+    _ensure_sqlite_initialized(cfg)
 
     app = Flask(
         __name__,
