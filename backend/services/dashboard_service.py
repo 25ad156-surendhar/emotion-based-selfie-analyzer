@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from backend.services.db import get_db_cursor, is_sqlite
+from backend.services.db import get_db_cursor, is_postgres, is_sqlite
 
 ALL_CLASSES = [
     ("angry", "Angry"),
@@ -195,7 +195,12 @@ def get_user_dashboard_stats(user_id: int) -> dict:
         )
         daily_rows = cursor.fetchall() or []
 
-        ym_expr = "strftime('%Y-%m', analyzed_at)" if is_sqlite() else "DATE_FORMAT(analyzed_at, '%Y-%m')"
+        if is_postgres():
+            ym_expr = "TO_CHAR(analyzed_at, 'YYYY-MM')"
+        elif is_sqlite():
+            ym_expr = "strftime('%Y-%m', analyzed_at)"
+        else:
+            ym_expr = "DATE_FORMAT(analyzed_at, '%Y-%m')"
         cursor.execute(
             f"""
             SELECT {ym_expr} AS ym, COUNT(*) AS month_count
@@ -357,7 +362,7 @@ def get_filtered_history(
 
     if search_query:
         like_term = f"%{search_query.strip().lower()}%"
-        id_cast = "CAST(sa.id AS TEXT)" if is_sqlite() else "CAST(sa.id AS CHAR)"
+        id_cast = "CAST(sa.id AS TEXT)" if (is_sqlite() or is_postgres()) else "CAST(sa.id AS CHAR)"
         clauses.append(
             f"(LOWER(sa.original_filename) LIKE %s OR LOWER(COALESCE(ec.display_label, '')) LIKE %s "
             f"OR LOWER(COALESCE(sa.context_tag, '')) LIKE %s OR {id_cast} = %s)"

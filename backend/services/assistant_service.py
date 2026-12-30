@@ -701,38 +701,57 @@ EXPRESSION_CUES: dict[str, str] = {
 # ---------------------------------------------------------------------------
 def ensure_chat_table() -> None:
     """Create `assistant_messages` table if missing without altering existing tables."""
+    from backend.services.db import is_postgres
+
     with get_db_cursor(commit=True) as cursor:
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS assistant_messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                role TEXT NOT NULL,
-                emotion TEXT,
-                emoji TEXT,
-                message_text TEXT NOT NULL,
-                created_at TEXT NOT NULL DEFAULT (datetime('now')),
-                FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE CASCADE
+        if is_postgres():
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS assistant_messages (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL REFERENCES users (id) ON UPDATE CASCADE ON DELETE CASCADE,
+                    role VARCHAR(16) NOT NULL,
+                    emotion VARCHAR(32) NULL,
+                    emoji VARCHAR(16) NULL,
+                    message_text TEXT NOT NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+                """
             )
-            """
-            if _is_sqlite_active()
-            else """
-            CREATE TABLE IF NOT EXISTS `assistant_messages` (
-                `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-                `user_id` BIGINT UNSIGNED NOT NULL,
-                `role` VARCHAR(16) NOT NULL,
-                `emotion` VARCHAR(32) NULL,
-                `emoji` VARCHAR(16) NULL,
-                `message_text` TEXT NOT NULL,
-                `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (`id`),
-                KEY `idx_assistant_messages_user` (`user_id`, `id`),
-                CONSTRAINT `fk_assistant_messages_user`
-                    FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
-                    ON UPDATE CASCADE ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            """
-        )
+        elif _is_sqlite_active():
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS assistant_messages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    role TEXT NOT NULL,
+                    emotion TEXT,
+                    emoji TEXT,
+                    message_text TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE CASCADE
+                )
+                """
+            )
+        else:
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS `assistant_messages` (
+                    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    `user_id` BIGINT UNSIGNED NOT NULL,
+                    `role` VARCHAR(16) NOT NULL,
+                    `emotion` VARCHAR(32) NULL,
+                    `emoji` VARCHAR(16) NULL,
+                    `message_text` TEXT NOT NULL,
+                    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (`id`),
+                    KEY `idx_assistant_messages_user` (`user_id`, `id`),
+                    CONSTRAINT `fk_assistant_messages_user`
+                        FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+                        ON UPDATE CASCADE ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                """
+            )
 
 
 def _is_sqlite_active() -> bool:

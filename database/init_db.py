@@ -65,8 +65,32 @@ def initialize_mysql() -> None:
     print(f"MySQL database `{Config.DB_NAME}` initialized successfully from {schema_path}.")
 
 
+def initialize_postgres() -> None:
+    schema_path = Path(Config.DATABASE_DIR) / "schema_postgres.sql"
+    if not schema_path.exists():
+        raise FileNotFoundError(f"PostgreSQL schema file not found: {schema_path}")
+
+    from backend.services.db import connect_postgres_raw
+
+    sql_script = schema_path.read_text(encoding="utf-8")
+    conn = connect_postgres_raw()
+    try:
+        cursor = conn.cursor()
+        try:
+            cursor.execute(sql_script)
+            conn.commit()
+        finally:
+            cursor.close()
+    finally:
+        conn.close()
+
+    print("Neon PostgreSQL database initialized successfully from schema_postgres.sql.")
+
+
 def initialize_database() -> None:
-    if Config.DB_ENGINE == "sqlite":
+    if Config.DB_ENGINE == "postgres":
+        initialize_postgres()
+    elif Config.DB_ENGINE == "sqlite":
         initialize_sqlite()
     else:
         initialize_mysql()

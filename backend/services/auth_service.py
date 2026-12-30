@@ -15,10 +15,19 @@ import sqlite3
 from mysql.connector import IntegrityError as MySQLIntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
+try:
+    from psycopg2 import IntegrityError as PostgresIntegrityError
+except ImportError:  # pragma: no cover
+    PostgresIntegrityError = ()
+
 from backend.services.db import get_db_connection, get_db_cursor
 from config import Config
 
-INTEGRITY_ERRORS = (MySQLIntegrityError, sqlite3.IntegrityError)
+INTEGRITY_ERRORS = (
+    (MySQLIntegrityError, sqlite3.IntegrityError, PostgresIntegrityError)
+    if PostgresIntegrityError
+    else (MySQLIntegrityError, sqlite3.IntegrityError)
+)
 
 
 class DuplicateAccountError(ValueError):

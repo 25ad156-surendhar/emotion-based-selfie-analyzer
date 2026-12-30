@@ -130,8 +130,21 @@ class Config:
     VALIDATION_SPLIT_RATIO = _get_float("VALIDATION_SPLIT_RATIO", 0.15)
     RANDOM_SEED = _get_int("RANDOM_SEED", 42)
 
-    # --- Database Settings (supports 'mysql' or local 'sqlite') ---
-    DB_ENGINE = os.getenv("DB_ENGINE", "mysql").strip().lower()
+    # --- Database Settings (supports 'postgres'/Neon, 'mysql', or local 'sqlite') ---
+    DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+    if DATABASE_URL.startswith("postgres://"):
+        DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
+    _raw_engine = os.getenv("DB_ENGINE", "").strip().lower()
+    if _raw_engine in {"postgres", "postgresql"}:
+        DB_ENGINE = "postgres"
+    elif _raw_engine in {"mysql", "sqlite"} and not (
+        _raw_engine == "sqlite" and DATABASE_URL.startswith("postgresql://")
+    ):
+        DB_ENGINE = _raw_engine
+    elif DATABASE_URL.startswith("postgresql://"):
+        DB_ENGINE = "postgres"
+    else:
+        DB_ENGINE = _raw_engine or "mysql"
     SQLITE_PATH = Path(os.getenv("SQLITE_PATH", str(DATABASE_DIR / "app.db")))
     DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
 

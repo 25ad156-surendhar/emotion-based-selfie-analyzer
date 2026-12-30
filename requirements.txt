@@ -20,8 +20,9 @@ scikit-learn>=1.4.0
 opencv-python-headless>=4.9.0
 Pillow>=10.2.0
 
-# --- Database (MySQL) ---
+# --- Database (MySQL & Neon PostgreSQL) ---
 mysql-connector-python>=8.3.0
+psycopg2-binary>=2.9.9
 
 # --- PDF Report Generation ---
 reportlab>=4.1.0

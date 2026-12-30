@@ -114,12 +114,45 @@ def _ensure_mysql_initialized(cfg: type[Config]) -> None:
         return
 
 
+def _ensure_postgres_initialized(cfg: type[Config]) -> None:
+    """Create Neon/PostgreSQL tables automatically on first boot against a fresh DB."""
+    if cfg.DB_ENGINE != "postgres" or not cfg.DATABASE_URL:
+        return
+    schema_path = Path(cfg.DATABASE_DIR) / "schema_postgres.sql"
+    if not schema_path.is_file():
+        return
+    try:
+        from backend.services.db import connect_postgres_raw
+
+        conn = connect_postgres_raw()
+        try:
+            cursor = conn.cursor()
+            try:
+                cursor.execute(
+                    "SELECT 1 FROM information_schema.tables "
+                    "WHERE table_schema = 'public' AND table_name = 'users'"
+                )
+                if cursor.fetchone() is not None:
+                    return
+                sql_script = schema_path.read_text(encoding="utf-8")
+                cursor.execute(sql_script)
+                conn.commit()
+            finally:
+                cursor.close()
+        finally:
+            conn.close()
+    except Exception:
+        # Don't crash app startup on transient DB outages; routes return 503 cleanly.
+        return
+
+
 def create_app(config_class: type[Config] | None = None) -> Flask:
     """Create and configure the Flask application instance."""
     cfg = config_class or get_config()
     cfg.ensure_runtime_dirs()
     _ensure_sqlite_initialized(cfg)
     _ensure_mysql_initialized(cfg)
+    _ensure_postgres_initialized(cfg)
 
     app = Flask(
         __name__,
@@ -235,6 +268,11 @@ def create_app(config_class: type[Config] | None = None) -> Flask:
                 },
                 "database": {
                     "engine": cfg.DB_ENGINE,
+                    "configured": (
+                        bool(cfg.DATABASE_URL)
+                        if cfg.DB_ENGINE == "postgres"
+                        else True
+                    ),
                     "sqlite_path": str(cfg.SQLITE_PATH) if cfg.DB_ENGINE == "sqlite" else None,
                     "configured_host": cfg.DB_HOST if cfg.DB_ENGINE == "mysql" else None,
                     "configured_port": cfg.DB_PORT if cfg.DB_ENGINE == "mysql" else None,

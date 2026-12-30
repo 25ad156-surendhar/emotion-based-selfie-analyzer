@@ -18,7 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from backend.services.db import get_db_connection, get_db_cursor, is_sqlite
+from backend.services.db import get_db_connection, get_db_cursor, is_postgres, is_sqlite
 from backend.services.image_service import PreparedFace, PreparedSelfie
 from config import Config
 from ml.gradcam import compute_gradcam_overlay
@@ -42,7 +42,35 @@ def ensure_feature_schema() -> None:
     with get_db_connection() as conn:
         cursor = conn.cursor(dictionary=True)
         try:
-            if is_sqlite():
+            if is_postgres():
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS analysis_faces (
+                        id BIGSERIAL PRIMARY KEY,
+                        analysis_id BIGINT NOT NULL REFERENCES selfie_analyses (id) ON UPDATE CASCADE ON DELETE CASCADE,
+                        face_index SMALLINT NOT NULL,
+                        face_bbox_x INTEGER NULL,
+                        face_bbox_y INTEGER NULL,
+                        face_bbox_w INTEGER NULL,
+                        face_bbox_h INTEGER NULL,
+                        dominant_emotion_id INTEGER NULL REFERENCES emotion_classes (id) ON UPDATE CASCADE ON DELETE SET NULL,
+                        confidence_score DOUBLE PRECISION NULL,
+                        probabilities_json TEXT NULL,
+                        face_filename VARCHAR(255) NULL,
+                        gradcam_filename VARCHAR(255) NULL,
+                        UNIQUE (analysis_id, face_index)
+                    )
+                    """
+                )
+                cursor.execute(
+                    """
+                    SELECT column_name FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'selfie_analyses' AND column_name = 'context_tag'
+                    """
+                )
+                if not cursor.fetchone():
+                    cursor.execute("ALTER TABLE selfie_analyses ADD COLUMN context_tag VARCHAR(32) NULL")
+            elif is_sqlite():
                 cursor.execute(
                     """
                     CREATE TABLE IF NOT EXISTS analysis_faces (

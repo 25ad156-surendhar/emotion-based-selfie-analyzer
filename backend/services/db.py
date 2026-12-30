@@ -1,16 +1,20 @@
 """
-Dual-engine database connection helper (`mysql` or local `sqlite`).
+Triple-engine database connection helper (`postgres`/Neon, `mysql`, or local `sqlite`).
 
-Reads `DB_ENGINE` from `config.py` (loaded from `.env`):
-  - `mysql`  -> connects to MySQL using `mysql-connector-python`
-  - `sqlite` -> connects to local `database/app.db` using stdlib `sqlite3`
+Reads `DATABASE_URL` and `DB_ENGINE` from `config.py` (loaded from `.env` or
+cloud Environment variables):
+  - `postgres` -> connects to Neon / PostgreSQL using `psycopg2` (auto-selected
+                  whenever `DATABASE_URL` starts with `postgres://` or `postgresql://`)
+  - `mysql`    -> connects to MySQL using `mysql-connector-python`
+  - `sqlite`   -> connects to local `database/app.db` using stdlib `sqlite3`
 
-All queries MUST use parameterized placeholders (`%s`) — automatically adapted
-to `?` when running on SQLite so every query stays safe against SQL injection.
+All queries MUST use parameterized placeholders (`%s`) so every engine stays
+safe against SQL injection.
 """
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
@@ -19,6 +23,14 @@ from typing import Iterator
 
 import mysql.connector
 from mysql.connector import Error as MySQLError
+
+try:
+    import psycopg2
+    import psycopg2.extras
+    from psycopg2 import Error as PostgresError
+except ImportError:  # pragma: no cover - optional when only SQLite/MySQL is installed locally
+    psycopg2 = None
+    PostgresError = Exception
 
 from config import Config
 
@@ -33,6 +45,11 @@ TIMESTAMP_COLUMNS = {
     "trained_at",
 }
 
+_RETURNING_ID_TABLES = re.compile(
+    r"^\s*INSERT\s+INTO\s+(?:public\.)?(users|selfie_analyses|generated_reports)\b",
+    re.IGNORECASE,
+)
+
 
 class DatabaseUnavailableError(RuntimeError):
     """Raised when the configured database cannot be reached or opened."""
@@ -40,6 +57,10 @@ class DatabaseUnavailableError(RuntimeError):
 
 def is_sqlite() -> bool:
     return Config.DB_ENGINE == "sqlite"
+
+
+def is_postgres() -> bool:
+    return Config.DB_ENGINE == "postgres"
 
 
 def _parse_iso_datetime(value):
@@ -140,9 +161,103 @@ class _SQLiteConnectionAdapter:
         self._conn.close()
 
 
+class _PostgresCursorAdapter:
+    """Thin adapter exposing the mysql-connector cursor interface over psycopg2."""
+
+    def __init__(self, raw_cursor, dictionary: bool = True) -> None:
+        self._cursor = raw_cursor
+        self._dictionary = dictionary
+        self._lastrowid = 0
+
+    @property
+    def lastrowid(self) -> int:
+        return self._lastrowid
+
+    @property
+    def rowcount(self) -> int:
+        return int(self._cursor.rowcount)
+
+    def execute(self, sql: str, params=None):
+        self._lastrowid = 0
+        stripped = sql.strip().rstrip(";")
+        wants_id = bool(_RETURNING_ID_TABLES.match(stripped)) and "RETURNING" not in stripped.upper()
+        exec_sql = f"{stripped} RETURNING id" if wants_id else sql
+        res = self._cursor.execute(exec_sql, params if params is not None else None)
+        if wants_id:
+            row = self._cursor.fetchone()
+            if row is not None:
+                self._lastrowid = int(row["id"] if isinstance(row, dict) else row[0])
+        return res
+
+    def executemany(self, sql: str, seq_of_params):
+        self._lastrowid = 0
+        return self._cursor.executemany(sql, seq_of_params)
+
+    def fetchone(self):
+        return _normalize_row(self._cursor.fetchone(), self._dictionary)
+
+    def fetchall(self):
+        return [_normalize_row(r, self._dictionary) for r in self._cursor.fetchall()]
+
+    def close(self) -> None:
+        self._cursor.close()
+
+
+class _PostgresConnectionAdapter:
+    """Thin adapter exposing the mysql-connector connection interface over psycopg2."""
+
+    def __init__(self, conn) -> None:
+        self._conn = conn
+
+    def cursor(self, dictionary: bool = True) -> _PostgresCursorAdapter:
+        factory = psycopg2.extras.RealDictCursor if dictionary else None
+        return _PostgresCursorAdapter(self._conn.cursor(cursor_factory=factory), dictionary=dictionary)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+def connect_postgres_raw():
+    """Open a raw psycopg2 connection to Neon / PostgreSQL using `Config.DATABASE_URL`."""
+    if psycopg2 is None:
+        raise DatabaseUnavailableError(
+            "PostgreSQL driver (`psycopg2-binary`) is not installed. Run `pip install psycopg2-binary`."
+        )
+    dsn = Config.DATABASE_URL
+    if not dsn:
+        raise DatabaseUnavailableError("DATABASE_URL is not configured for PostgreSQL.")
+    kwargs = {}
+    if "sslmode=" not in dsn.lower():
+        kwargs["sslmode"] = "require"
+    return psycopg2.connect(dsn, **kwargs)
+
+
 @contextmanager
 def get_db_connection() -> Iterator:
     """Open a connection to the configured DB engine with safe rollback & close."""
+    if is_postgres():
+        raw_conn = None
+        try:
+            raw_conn = connect_postgres_raw()
+            yield _PostgresConnectionAdapter(raw_conn)
+        except PostgresError as exc:
+            if raw_conn is not None and not raw_conn.closed:
+                raw_conn.rollback()
+            raise DatabaseUnavailableError(
+                "Unable to connect to the PostgreSQL (Neon) database. "
+                "Verify your `DATABASE_URL` environment variable."
+            ) from exc
+        finally:
+            if raw_conn is not None and not raw_conn.closed:
+                raw_conn.close()
+        return
+
     if is_sqlite():
         db_path = Path(Config.SQLITE_PATH)
         db_path.parent.mkdir(parents=True, exist_ok=True)
