@@ -11,6 +11,7 @@ Strict integrity:
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -21,7 +22,7 @@ import numpy as np
 from backend.services.db import get_db_connection, get_db_cursor, is_postgres, is_sqlite
 from backend.services.image_service import PreparedFace, PreparedSelfie
 from config import Config
-from ml.gradcam import compute_gradcam_overlay
+from ml.gradcam import predict_and_gradcam
 from ml.predict import EmotionPredictor, ModelNotReadyError
 
 _predictor_lock = threading.Lock()
@@ -169,9 +170,17 @@ def get_loaded_predictor() -> EmotionPredictor:
 
 
 def _predict_single_face(predictor: EmotionPredictor, face: PreparedFace) -> dict:
-    """Predict all 7 emotions and write a genuine Grad-CAM heatmap overlay."""
+    """Predict all 7 emotions and Grad-CAM overlay in ONE fast forward pass."""
+    enable_gradcam = os.getenv("ENABLE_GRADCAM", "true").strip().lower() in {"1", "true", "yes", "on"}
     start = time.perf_counter()
-    raw_probs = predictor._model.predict(face.model_input, verbose=0)[0]
+    raw_probs, overlay = predict_and_gradcam(
+        model=predictor._model,
+        model_input=face.model_input,
+        face_gray_48=face.face_48,
+        output_size=(240, 240),
+        alpha=0.45,
+        enable_gradcam=enable_gradcam,
+    )
     inference_ms = int((time.perf_counter() - start) * 1000)
 
     class_names = predictor._index_to_class
@@ -184,16 +193,7 @@ def _predict_single_face(predictor: EmotionPredictor, face: PreparedFace) -> dic
     best_name = class_names[best_idx]
     best_prob = float(raw_probs[best_idx])
 
-    # Generate real Grad-CAM explainability heatmap for this face's top class
     has_gradcam = False
-    overlay = compute_gradcam_overlay(
-        model=predictor._model,
-        model_input=face.model_input,
-        class_index=best_idx,
-        face_gray_48=face.face_48,
-        output_size=(240, 240),
-        alpha=0.45,
-    )
     if overlay is not None:
         cv2.imwrite(str(face.gradcam_path), overlay)
         has_gradcam = face.gradcam_path.is_file()

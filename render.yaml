@@ -31,4 +31,7 @@ services:
         value: "1"
       - key: TF_NUM_INTEROP_THREADS
         value: "1"
+      # Set ENABLE_GRADCAM="false" in Render Environment for fastest low-RAM inference
+      - key: ENABLE_GRADCAM
+        value: "false"
       # Optional: add GEMINI_API_KEY manually in Render Dashboard > Environment

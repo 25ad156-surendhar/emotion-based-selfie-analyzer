@@ -232,7 +232,7 @@ def connect_postgres_raw():
     dsn = Config.DATABASE_URL
     if not dsn:
         raise DatabaseUnavailableError("DATABASE_URL is not configured for PostgreSQL.")
-    kwargs = {}
+    kwargs = {"connect_timeout": 10}
     if "sslmode=" not in dsn.lower():
         kwargs["sslmode"] = "require"
     return psycopg2.connect(dsn, **kwargs)

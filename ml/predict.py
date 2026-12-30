@@ -79,7 +79,8 @@ class EmotionPredictor:
             raise ValueError(f"Non-contiguous class indices in `{self.class_indices_path}`: {class_to_index}")
 
         self._index_to_class = [name for name, _ in ordered]
-        self._model = tf.keras.models.load_model(str(self.model_path))
+        # compile=False skips loading optimizer state & metrics — much faster & lower RAM for inference
+        self._model = tf.keras.models.load_model(str(self.model_path), compile=False)
 
         if self.metadata_path.exists():
             meta = json.loads(self.metadata_path.read_text(encoding="utf-8"))
@@ -116,7 +117,7 @@ class EmotionPredictor:
             input_tensor = np.expand_dims(gray.astype(np.float32) / 255.0, axis=(0, -1))
 
         start = time.perf_counter()
-        raw_probs = self._model.predict(input_tensor, verbose=0)[0]
+        raw_probs = self._model(input_tensor, training=False).numpy()[0]
         inference_ms = int((time.perf_counter() - start) * 1000)
 
         if len(raw_probs) != len(self._index_to_class):

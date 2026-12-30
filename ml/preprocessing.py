@@ -10,6 +10,7 @@ Supports:
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import cv2
@@ -18,6 +19,9 @@ import numpy as np
 from config import Config
 
 YUNET_MODEL_PATH = Config.MODEL_DIR / "face_detection_yunet_2023mar.onnx"
+
+_yunet_lock = threading.Lock()
+_yunet_detector = None
 
 
 def load_grayscale_image(
@@ -49,7 +53,8 @@ def _detect_all_with_yunet(
     image_bgr: np.ndarray,
     score_threshold: float = 0.6,
 ) -> list[tuple[int, int, int, int]]:
-    """Detect all faces using OpenCV's YuNet DNN detector, sorted largest-first."""
+    """Detect all faces using a cached OpenCV YuNet DNN detector, sorted largest-first."""
+    global _yunet_detector
     if not hasattr(cv2, "FaceDetectorYN") or not YUNET_MODEL_PATH.is_file():
         return []
 
@@ -62,15 +67,20 @@ def _detect_all_with_yunet(
         work = cv2.resize(image_bgr, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
 
     wh, ww = work.shape[:2]
-    detector = cv2.FaceDetectorYN.create(
-        str(YUNET_MODEL_PATH),
-        "",
-        (ww, wh),
-        score_threshold=score_threshold,
-        nms_threshold=0.3,
-        top_k=5000,
-    )
-    _, faces = detector.detect(work)
+    with _yunet_lock:
+        if _yunet_detector is None:
+            _yunet_detector = cv2.FaceDetectorYN.create(
+                str(YUNET_MODEL_PATH),
+                "",
+                (ww, wh),
+                score_threshold=score_threshold,
+                nms_threshold=0.3,
+                top_k=5000,
+            )
+        else:
+            _yunet_detector.setInputSize((ww, wh))
+            _yunet_detector.setScoreThreshold(score_threshold)
+        _, faces = _yunet_detector.detect(work)
     if faces is None or len(faces) == 0:
         return []
 

@@ -325,6 +325,12 @@
       submitBtn.disabled = true;
       submitBtn.classList.add("is-loading");
       submitLabel.textContent = "Analyzing...";
+      if (readyHint) {
+        readyHint.textContent = "Detecting faces and classifying expression (first cloud run may take ~15–30s)...";
+      }
+
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timeoutId = controller ? window.setTimeout(() => controller.abort(), 75000) : null;
 
       try {
         const resp = await fetch(form.action, {
@@ -336,6 +342,7 @@
             Accept: "application/json",
           },
           credentials: "same-origin",
+          signal: controller ? controller.signal : undefined,
         });
 
         const payload = await resp.json().catch(() => null);
@@ -347,9 +354,17 @@
 
         stopCameraStream();
         window.location.href = payload.redirect_url;
-      } catch (_err) {
-        showError("Network error while communicating with the Flask backend. Please try again.");
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          showError(
+            "Analysis timed out because the cloud server took too long to respond " +
+            "(it may be warming up TensorFlow or restarting). Please click Analyze Emotion again."
+          );
+        } else {
+          showError("Network error while communicating with the Flask backend. Please try again.");
+        }
       } finally {
+        if (timeoutId) window.clearTimeout(timeoutId);
         submitBtn.classList.remove("is-loading");
         submitLabel.textContent = "Analyze Emotion";
         syncSubmitState();
