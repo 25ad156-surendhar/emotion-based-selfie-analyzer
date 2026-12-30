@@ -9,10 +9,12 @@ Wires together:
 
 from __future__ import annotations
 
+import os
 from datetime import timedelta
 from pathlib import Path
 import socket
 import sqlite3
+import threading
 
 from flask import Flask, g, jsonify, render_template, send_from_directory, session
 
@@ -153,6 +155,20 @@ def create_app(config_class: type[Config] | None = None) -> Flask:
     _ensure_sqlite_initialized(cfg)
     _ensure_mysql_initialized(cfg)
     _ensure_postgres_initialized(cfg)
+
+    # Background model warm-up so first selfie analysis is fast (skipped under unittest / reloader parent)
+    should_warmup = (
+        not app.config.get("TESTING")
+        and os.getenv("PREWARM_MODEL", "true").strip().lower() in {"1", "true", "yes", "on"}
+        and (not cfg.DEBUG or os.getenv("WERKZEUG_RUN_MAIN") == "true")
+    )
+    if should_warmup:
+        def _bg_warmup():
+            from backend.services.analysis_service import warmup_models
+
+            warmup_models()
+
+        threading.Thread(target=_bg_warmup, name="model-warmup", daemon=True).start()
 
     app = Flask(
         __name__,

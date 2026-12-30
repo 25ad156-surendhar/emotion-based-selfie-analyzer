@@ -10,6 +10,7 @@ Selfie Analyzer routes:
 from __future__ import annotations
 
 from pathlib import Path
+import time
 
 from flask import (
     Blueprint,
@@ -115,6 +116,7 @@ def analyze():
     context_tag = _sanitize_context_tag(request.form.get("context_tag"))
 
     prepared = None
+    t0 = time.perf_counter()
     try:
         prepared = process_uploaded_selfie(
             file_storage=uploaded_file,
@@ -122,12 +124,29 @@ def analyze():
             upload_root=Path(current_app.config["UPLOAD_FOLDER"]),
             max_bytes=int(current_app.config["MAX_CONTENT_LENGTH"]),
         )
+        t_detect = time.perf_counter()
         prediction = run_model_on_prepared_face(prepared)
+        t_predict = time.perf_counter()
         analysis_id = save_analysis_to_db(
             user_id=user_id,
             prepared=prepared,
             prediction=prediction,
             context_tag=context_tag,
+        )
+        t_done = time.perf_counter()
+        timings = {
+            "detect_ms": int((t_detect - t0) * 1000),
+            "predict_ms": int((t_predict - t_detect) * 1000),
+            "db_ms": int((t_done - t_predict) * 1000),
+            "total_ms": int((t_done - t0) * 1000),
+        }
+        current_app.logger.info(
+            "Selfie #%s analyzed in %dms (detect=%dms, predict=%dms, db=%dms)",
+            analysis_id,
+            timings["total_ms"],
+            timings["detect_ms"],
+            timings["predict_ms"],
+            timings["db_ms"],
         )
     except (InvalidImageError, NoFaceDetectedError) as exc:
         cleanup_prepared_files(prepared)
@@ -143,9 +162,14 @@ def analyze():
             status_code=500,
         )
 
-    result_url = url_for("analyzer.result", analysis_id=analysis_id)
+    result_url = url_for("analyzer.result", analysis_id=analysis_id, t=timings["total_ms"])
     if _wants_json():
-        return jsonify({"ok": True, "analysis_id": analysis_id, "redirect_url": result_url})
+        return jsonify({
+            "ok": True,
+            "analysis_id": analysis_id,
+            "redirect_url": result_url,
+            "timings": timings,
+        })
 
     flash("Selfie analyzed successfully.", "success")
     return redirect(result_url)
@@ -164,11 +188,15 @@ def result(analysis_id: int):
     if analysis is None:
         abort(404, description="Analysis result not found or you do not have access to it.")
 
+    raw_total_ms = request.args.get("t", "").strip()
+    total_ms = int(raw_total_ms) if raw_total_ms.isdigit() else None
+
     return render_template(
         "result.html",
         active_nav="analyze",
         analysis=analysis,
         context_tags=CONTEXT_TAGS,
+        total_ms=total_ms,
     )
 
 

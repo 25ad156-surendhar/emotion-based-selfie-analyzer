@@ -324,10 +324,15 @@
 
       submitBtn.disabled = true;
       submitBtn.classList.add("is-loading");
-      submitLabel.textContent = "Analyzing...";
+      const startedAt = performance.now();
+      submitLabel.textContent = "Analyzing... 0.0s";
       if (readyHint) {
-        readyHint.textContent = "Detecting faces and classifying expression (first cloud run may take ~15–30s)...";
+        readyHint.textContent = "Detecting faces and classifying expression...";
       }
+      const timerId = window.setInterval(() => {
+        const secs = ((performance.now() - startedAt) / 1000).toFixed(1);
+        submitLabel.textContent = `Analyzing... ${secs}s`;
+      }, 200);
 
       const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
       const timeoutId = controller ? window.setTimeout(() => controller.abort(), 75000) : null;
@@ -352,6 +357,16 @@
           return;
         }
 
+        if (payload.timings && typeof payload.timings.total_ms === "number") {
+          const sec = (payload.timings.total_ms / 1000).toFixed(2);
+          submitLabel.textContent = `Done in ${sec}s!`;
+          if (readyHint) {
+            readyHint.textContent =
+              `Total ${sec}s (detect ${payload.timings.detect_ms}ms, ` +
+              `predict ${payload.timings.predict_ms}ms, save ${payload.timings.db_ms}ms). Opening result...`;
+          }
+        }
+
         stopCameraStream();
         window.location.href = payload.redirect_url;
       } catch (err) {
@@ -364,6 +379,7 @@
           showError("Network error while communicating with the Flask backend. Please try again.");
         }
       } finally {
+        window.clearInterval(timerId);
         if (timeoutId) window.clearTimeout(timeoutId);
         submitBtn.classList.remove("is-loading");
         submitLabel.textContent = "Analyze Emotion";

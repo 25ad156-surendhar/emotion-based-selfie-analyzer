@@ -59,7 +59,7 @@ def _detect_all_with_yunet(
         return []
 
     h, w = image_bgr.shape[:2]
-    max_side = 960
+    max_side = 640
     scale = 1.0
     work = image_bgr
     if max(w, h) > max_side:

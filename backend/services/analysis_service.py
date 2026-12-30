@@ -169,6 +169,25 @@ def get_loaded_predictor() -> EmotionPredictor:
         return _predictor_instance
 
 
+def warmup_models() -> None:
+    """
+    Pre-load and warm up the Keras CNN + YuNet detector in the background so the
+    user's first selfie click runs in ~0.2–1.5s instead of waiting for cold import.
+    """
+    try:
+        predictor = get_loaded_predictor()
+        dummy = np.zeros((1, 48, 48, 1), dtype=np.float32)
+        predictor._model(dummy, training=False)
+    except Exception:
+        pass
+    try:
+        from ml.preprocessing import detect_all_faces
+
+        detect_all_faces(np.zeros((160, 160, 3), dtype=np.uint8), max_faces=1)
+    except Exception:
+        pass
+
+
 def _predict_single_face(predictor: EmotionPredictor, face: PreparedFace) -> dict:
     """Predict all 7 emotions and Grad-CAM overlay in ONE fast forward pass."""
     enable_gradcam = os.getenv("ENABLE_GRADCAM", "true").strip().lower() in {"1", "true", "yes", "on"}
