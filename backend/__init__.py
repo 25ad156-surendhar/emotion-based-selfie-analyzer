@@ -74,11 +74,52 @@ def _ensure_sqlite_initialized(cfg: type[Config]) -> None:
             conn.close()
 
 
+def _ensure_mysql_initialized(cfg: type[Config]) -> None:
+    """Create MySQL tables automatically on first boot against a fresh cloud DB."""
+    if cfg.DB_ENGINE != "mysql":
+        return
+    schema_path = Path(cfg.DATABASE_DIR) / "schema.sql"
+    if not schema_path.is_file():
+        return
+    try:
+        import mysql.connector
+
+        conn = mysql.connector.connect(**cfg.mysql_connection_params())
+        try:
+            cursor = conn.cursor()
+            try:
+                cursor.execute("SHOW TABLES LIKE 'users'")
+                if cursor.fetchone() is not None:
+                    return
+                sql_script = schema_path.read_text(encoding="utf-8")
+                for statement in sql_script.split(";"):
+                    lines = [
+                        ln for ln in statement.splitlines()
+                        if ln.strip() and not ln.strip().startswith("--")
+                    ]
+                    cleaned = "\n".join(lines).strip()
+                    if not cleaned:
+                        continue
+                    upper = cleaned.upper()
+                    if upper.startswith("CREATE DATABASE") or upper.startswith("USE "):
+                        continue
+                    cursor.execute(cleaned)
+                conn.commit()
+            finally:
+                cursor.close()
+        finally:
+            conn.close()
+    except Exception:
+        # Don't crash app startup on transient DB outages; routes return 503 cleanly.
+        return
+
+
 def create_app(config_class: type[Config] | None = None) -> Flask:
     """Create and configure the Flask application instance."""
     cfg = config_class or get_config()
     cfg.ensure_runtime_dirs()
     _ensure_sqlite_initialized(cfg)
+    _ensure_mysql_initialized(cfg)
 
     app = Flask(
         __name__,

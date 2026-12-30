@@ -143,11 +143,13 @@ class Config:
     DB_PASSWORD = os.getenv("DB_PASSWORD", "")
     DB_NAME = os.getenv("DB_NAME", "emotion_selfie_analyzer")
     DB_CHARSET = os.getenv("DB_CHARSET", "utf8mb4")
+    DB_SSL_REQUIRED = _get_bool("DB_SSL_REQUIRED", default=False)
+    DB_SSL_CA = os.getenv("DB_SSL_CA", "").strip()
 
     @classmethod
     def mysql_connection_params(cls) -> dict:
         """Return keyword arguments suitable for `mysql.connector.connect()`."""
-        return {
+        params: dict = {
             "host": cls.DB_HOST,
             "port": cls.DB_PORT,
             "user": cls.DB_USER,
@@ -155,6 +157,13 @@ class Config:
             "database": cls.DB_NAME,
             "charset": cls.DB_CHARSET,
         }
+        if cls.DB_SSL_CA:
+            params["ssl_ca"] = cls.DB_SSL_CA
+            params["ssl_verify_cert"] = True
+        elif cls.DB_SSL_REQUIRED:
+            params["ssl_disabled"] = False
+            params["ssl_verify_cert"] = False
+        return params
 
     @classmethod
     def ensure_runtime_dirs(cls) -> None:

@@ -4,13 +4,18 @@
  * NEVER caches private selfies (/uploads/), PDF reports (/reports/), or auth pages.
  */
 
-const CACHE_NAME = "emotionai-static-v1";
+const CACHE_NAME = "emotionai-static-v2";
 const STATIC_ASSETS = [
   "/static/css/styles.css",
+  "/static/css/cinematic.css",
   "/static/js/app.js",
+  "/static/js/motion.js",
   "/static/js/analyzer.js",
   "/static/js/charts.js",
+  "/static/js/analytics_charts.js",
+  "/static/js/compare_chart.js",
   "/static/js/assistant.js",
+  "/static/js/share.js",
   "/static/images/icons.svg",
   "/static/images/hero-visual.svg",
   "/static/images/icon-192.png",

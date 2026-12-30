@@ -94,9 +94,12 @@
       </div>
 
       <div class="hero-visual">
-        <img src="{{ url_for('static', filename='images/hero-visual.svg') }}"
-             alt="Diagram illustrating OpenCV 48x48 preprocessing, Keras CNN pipeline, 7 emotion classes, MySQL storage, and PDF reports"
-             width="520" height="380">
+        <div class="hero-visual-stage">
+          <img src="{{ url_for('static', filename='images/hero-visual.svg') }}"
+               alt="Diagram illustrating OpenCV 48x48 preprocessing, Keras CNN pipeline, 7 emotion classes, MySQL storage, and PDF reports"
+               width="520" height="380">
+          <div class="scanner-beam" aria-hidden="true"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -115,8 +118,8 @@
           <span class="step-num tabular">01</span>
           <h3>Upload &amp; Pre-Process</h3>
           <p>
-            Authenticated users upload a selfie. OpenCV locates the frontal face using a
-            Haar cascade, converts it to grayscale, and resizes it to 48×48 to match FER-2013.
+            Authenticated users upload a selfie or group photo (up to 8 faces). OpenCV YuNet
+            locates every face, converts crops to grayscale, and resizes them to 48×48 to match FER-2013.
           </p>
         </article>
 
