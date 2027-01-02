@@ -14,6 +14,7 @@ safe against SQL injection.
 
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 import threading
@@ -29,11 +30,17 @@ try:
     import psycopg2
     import psycopg2.extras
     from psycopg2 import Error as PostgresError
+    from psycopg2 import InterfaceError as PostgresInterfaceError
+    from psycopg2 import OperationalError as PostgresOperationalError
     from psycopg2.pool import ThreadedConnectionPool
 except ImportError:  # pragma: no cover - optional when only SQLite/MySQL is installed locally
     psycopg2 = None
     PostgresError = Exception
+    PostgresInterfaceError = Exception
+    PostgresOperationalError = Exception
     ThreadedConnectionPool = None
+
+_logger = logging.getLogger(__name__)
 
 from config import Config
 
@@ -231,6 +238,20 @@ _pg_pool = None
 _pg_pool_dsn: str | None = None
 
 
+def _postgres_connect_kwargs() -> dict:
+    dsn = Config.DATABASE_URL
+    kwargs: dict = {
+        "connect_timeout": 10,
+        "keepalives": 1,
+        "keepalives_idle": 30,
+        "keepalives_interval": 10,
+        "keepalives_count": 3,
+    }
+    if dsn and "sslmode=" not in dsn.lower():
+        kwargs["sslmode"] = "require"
+    return kwargs
+
+
 def _get_postgres_pool():
     global _pg_pool, _pg_pool_dsn
     if ThreadedConnectionPool is None:
@@ -241,10 +262,7 @@ def _get_postgres_pool():
     with _pg_pool_lock:
         if _pg_pool is not None and _pg_pool_dsn == dsn and not _pg_pool.closed:
             return _pg_pool
-        kwargs = {"connect_timeout": 10}
-        if "sslmode=" not in dsn.lower():
-            kwargs["sslmode"] = "require"
-        _pg_pool = ThreadedConnectionPool(minconn=1, maxconn=6, dsn=dsn, **kwargs)
+        _pg_pool = ThreadedConnectionPool(minconn=1, maxconn=6, dsn=dsn, **_postgres_connect_kwargs())
         _pg_pool_dsn = dsn
         return _pg_pool
 
@@ -258,37 +276,65 @@ def connect_postgres_raw():
     dsn = Config.DATABASE_URL
     if not dsn:
         raise DatabaseUnavailableError("DATABASE_URL is not configured for PostgreSQL.")
-    kwargs = {"connect_timeout": 10}
-    if "sslmode=" not in dsn.lower():
-        kwargs["sslmode"] = "require"
-    return psycopg2.connect(dsn, **kwargs)
+    return psycopg2.connect(dsn, **_postgres_connect_kwargs())
+
+
+def _is_pg_conn_alive(raw_conn) -> bool:
+    """Fast liveness probe so Neon idle-closed SSL sockets are replaced transparently."""
+    if raw_conn is None or raw_conn.closed:
+        return False
+    cur = None
+    try:
+        cur = raw_conn.cursor()
+        cur.execute("SELECT 1")
+        cur.fetchone()
+        raw_conn.rollback()
+        return True
+    except PostgresError:
+        return False
+    finally:
+        if cur is not None:
+            try:
+                cur.close()
+            except Exception:
+                pass
 
 
 @contextmanager
 def get_db_connection() -> Iterator:
-    """Open (or borrow from pool) a DB connection with safe rollback & return/close."""
+    """Open (or borrow healthy connection from pool) with safe rollback & return/close."""
     if is_postgres():
-        pool = _get_postgres_pool()
+        pool = None
         raw_conn = None
         from_pool = False
         try:
+            try:
+                pool = _get_postgres_pool()
+            except (PostgresOperationalError, PostgresInterfaceError, PostgresError) as pool_exc:
+                _logger.warning("PostgreSQL pool init failed (%s); falling back to direct connect", pool_exc)
+                pool = None
+
             if pool is not None:
                 raw_conn = pool.getconn()
                 from_pool = True
-                if raw_conn.closed:
-                    pool.putconn(raw_conn, close=True)
+                if not _is_pg_conn_alive(raw_conn):
+                    try:
+                        pool.putconn(raw_conn, close=True)
+                    except Exception:
+                        pass
                     raw_conn = connect_postgres_raw()
                     from_pool = False
             else:
                 raw_conn = connect_postgres_raw()
+
             yield _PostgresConnectionAdapter(raw_conn)
-        except PostgresError as exc:
+        except (PostgresOperationalError, PostgresInterfaceError) as exc:
+            _logger.warning("PostgreSQL connection error: %s", exc)
             if raw_conn is not None and not raw_conn.closed:
                 try:
                     raw_conn.rollback()
                 except Exception:
                     pass
-            # Discard broken socket so pool won't hand it out again
             if pool is not None and raw_conn is not None and from_pool:
                 try:
                     pool.putconn(raw_conn, close=True)
@@ -298,7 +344,7 @@ def get_db_connection() -> Iterator:
                 from_pool = False
             raise DatabaseUnavailableError(
                 "Unable to connect to the PostgreSQL (Neon) database. "
-                "Verify your `DATABASE_URL` environment variable."
+                "Please wait a moment and try again."
             ) from exc
         finally:
             if raw_conn is not None:
