@@ -15,26 +15,34 @@
 {% endif %}
 
 <!-- Welcome Banner -->
+{% set user_initials = (current_user.full_name.split()[0][0] ~ (current_user.full_name.split()[-1][0] if current_user.full_name.split()|length > 1 else '')) if current_user and current_user.full_name else 'U' %}
 <section class="welcome-banner" aria-label="Welcome summary">
   <div>
+    <a href="{{ url_for('dashboard.profile') }}" class="dashboard-profile-pill">
+      <span class="avatar" style="width: 28px; height: 28px; font-size: 11px;" aria-hidden="true">{{ user_initials }}</span>
+      <span>{{ current_user.full_name }} &middot; @{{ current_user.username }}</span>
+    </a>
     <h2>Welcome back, {{ current_user.full_name }}</h2>
     <p>
-      @{{ current_user.username }} &middot;
       {% if model_ready %}
-        Real-time facial expression model is ready.
+        Real-time 7-class facial expression model is loaded and ready.
       {% else %}
         Train the FER-2013 CNN model to begin generating real predictions.
       {% endif %}
     </p>
   </div>
-  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-    <a href="{{ url_for('analyzer.analyze') }}" class="btn btn-secondary">
+  <div class="quick-actions-row">
+    <a href="{{ url_for('analyzer.analyze') }}" class="btn btn-primary">
       <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-upload"></use></svg>
-      <span>Analyze Selfie</span>
+      <span>Quick Selfie Analysis</span>
     </a>
-    <a href="{{ url_for('analyzer.analyze', mode='camera') }}" class="btn btn-primary">
+    <a href="{{ url_for('analyzer.analyze', mode='camera') }}" class="btn btn-secondary">
       <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-video"></use></svg>
       <span>Live Camera</span>
+    </a>
+    <a href="{{ url_for('assistant.chat_page') }}" class="btn btn-secondary">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-assistant"></use></svg>
+      <span>AI Assistant</span>
     </a>
   </div>
 </section>
@@ -141,6 +149,53 @@
   </article>
 </section>
 
+<!-- Daily Positive Motivation (Non-Repeating) -->
+{% if daily_motivation %}
+<section
+  class="card motivation-card"
+  id="daily-motivation-card"
+  data-motivations='{{ motivation_pool|tojson }}'
+  data-index="{{ daily_motivation.index }}"
+  aria-label="Daily positive motivation"
+  style="margin-bottom: 22px;"
+>
+  <div class="motivation-body">
+    <div>
+      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+        <span class="badge badge-primary">Daily Motivation</span>
+        <span class="badge badge-neutral" id="motivation-theme">{{ daily_motivation.theme }}</span>
+      </div>
+      <blockquote class="motivation-quote" id="motivation-quote">&ldquo;{{ daily_motivation.quote }}&rdquo;</blockquote>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <button type="button" class="btn btn-secondary btn-sm" id="next-motivation-btn">Next Message</button>
+      <a href="{{ url_for('wellness.wellness_page') }}" class="btn btn-primary btn-sm">Breathing &amp; Music</a>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<!-- 7-Class Live Count Strip -->
+<section class="card" style="margin-bottom: 22px; padding: 16px 20px;" aria-label="Counts for all seven facial expressions">
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
+    <h3 style="font-size: 14px; margin: 0; color: var(--text-secondary); letter-spacing: 0.02em; text-transform: uppercase;">All 7 Facial Expressions (Real Counts)</h3>
+    <a href="{{ url_for('dashboard.analytics') }}" style="font-size: 12.5px; font-weight: 600;">Full Analytics &rarr;</a>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 10px;">
+    {% for item in stats.emotion_stats %}
+      <a href="{{ url_for('dashboard.history', emotion=item.name) }}"
+         style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 12px; background: rgba(7,11,28,0.62); border: 1px solid rgba(148,163,184,0.16); color: var(--text-primary); transition: border-color 180ms ease, transform 180ms ease;"
+         class="expr-pill-link">
+        <span style="display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600;">
+          <span style="width: 8px; height: 8px; border-radius: 50%; background: {{ pie_colors.get(item.name, '#8b5cf6') }}; flex-shrink: 0;"></span>
+          {{ item.display_label }}
+        </span>
+        <span class="tabular" style="font-size: 14px; font-weight: 700; color: #f8fafc;">{{ item.count }}</span>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+
 <!-- 4 Live Charts (2x2 Grid) -->
 <section class="charts-grid-2" aria-label="Real emotion analytics charts">
   <!-- Chart 1: Emotion Distribution Pie Chart -->
@@ -229,5 +284,59 @@
   </article>
 </section>
 
-<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+<!-- Recent Analysis History Preview -->
+<section class="card" style="margin-top: 22px;" aria-labelledby="recent-history-heading">
+  <div class="panel-header">
+    <div>
+      <h3 id="recent-history-heading">Recent Analysis History</h3>
+      <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+        Latest facial-expression classifications saved under your account.
+      </p>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <a href="{{ url_for('dashboard.history') }}" class="btn btn-secondary btn-sm">View Full History</a>
+      <a href="{{ url_for('dashboard.reports') }}" class="btn btn-ghost btn-sm">PDF Reports</a>
+    </div>
+  </div>
+
+  {% if recent_analyses %}
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Analysis</th>
+            <th>Expression</th>
+            <th>Confidence</th>
+            <th>Date &amp; Time</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in recent_analyses %}
+            <tr>
+              <td>#{{ row.id }} &middot; {{ row.original_filename }}</td>
+              <td><span class="badge badge-primary">{{ row.emotion_label or 'Pending' }}</span></td>
+              <td class="tabular">
+                {% if row.confidence_score is not none %}{{ "%.2f"|format(row.confidence_score * 100) }}%{% else %}&mdash;{% endif %}
+              </td>
+              <td class="tabular">{{ row.analyzed_at.strftime('%Y-%m-%d %H:%M') if row.analyzed_at else '—' }}</td>
+              <td>
+                <a href="{{ url_for('analyzer.result', analysis_id=row.id) }}" class="btn btn-secondary btn-sm">View Details</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h4>No Analyses Recorded Yet</h4>
+      <p>Upload or capture a selfie to build your real expression history.</p>
+      <a href="{{ url_for('analyzer.analyze') }}" class="btn btn-primary btn-sm">Start First Analysis</a>
+    </div>
+  {% endif %}
+</section>
+
+<script src="{{ url_for('static', filename='js/charts.js') }}?v=3" defer></script>
+<script src="{{ url_for('static', filename='js/wellness.js') }}?v=1" defer></script>
 {% endblock %}

@@ -22,7 +22,9 @@ Safety guarantees:
 from __future__ import annotations
 
 import ast
+from datetime import datetime
 import operator
+import random
 import re
 
 from backend.services.analysis_service import get_analysis_for_user
@@ -32,7 +34,12 @@ from backend.services.dashboard_service import (
     get_user_dashboard_stats,
 )
 from backend.services.db import get_db_cursor
-from backend.services.llm_client import ask_gemini, is_gemini_configured
+from backend.services.llm_client import (
+    ask_gemini,
+    is_gemini_configured,
+    lookup_wikipedia_summary,
+)
+from backend.services.wellness_service import DAILY_MOTIVATIONS
 
 EMOTION_META: dict[str, dict[str, str]] = {
     "fear": {"label": "Fear & Anxiety", "emoji": "😟"},
@@ -814,10 +821,79 @@ def load_recent_chat_messages(user_id: int, limit: int = 30) -> list[dict]:
 def clear_user_chat_messages(user_id: int) -> None:
     try:
         ensure_chat_table()
+        ensure_conversations_table()
         with get_db_cursor(commit=True) as cursor:
             cursor.execute("DELETE FROM assistant_messages WHERE user_id = %s", (int(user_id),))
+            cursor.execute("DELETE FROM chatbot_conversations WHERE user_id = %s", (int(user_id),))
     except Exception:
         pass
+
+
+def ensure_conversations_table() -> None:
+    """Safely ensure the paired-turn `chatbot_conversations` table exists."""
+    from backend.services.activity_service import ensure_activity_schema_and_views
+
+    ensure_activity_schema_and_views()
+
+
+def save_conversation_turn(
+    user_id: int,
+    user_message: str,
+    assistant_response: str,
+    detected_emotion: str | None = None,
+    analysis_id: int | None = None,
+) -> None:
+    """Persist a paired user->assistant turn into `chatbot_conversations`."""
+    try:
+        ensure_conversations_table()
+        with get_db_cursor(commit=True) as cursor:
+            cursor.execute(
+                """
+                INSERT INTO chatbot_conversations
+                    (user_id, analysis_id, detected_emotion, user_message, assistant_response)
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                (
+                    int(user_id),
+                    int(analysis_id) if analysis_id is not None else None,
+                    (detected_emotion or "")[:32] or None,
+                    user_message,
+                    assistant_response,
+                ),
+            )
+    except Exception:
+        pass
+
+
+def load_conversations(user_id: int, limit: int = 50) -> list[dict]:
+    """Load recent paired turns strictly belonging to `user_id`."""
+    try:
+        ensure_conversations_table()
+        with get_db_cursor(dictionary=True) as cursor:
+            cursor.execute(
+                """
+                SELECT id, user_id, analysis_id, detected_emotion, user_message, assistant_response, created_at
+                FROM chatbot_conversations
+                WHERE user_id = %s
+                ORDER BY id DESC
+                LIMIT %s
+                """,
+                (int(user_id), int(limit)),
+            )
+            rows = list(reversed(cursor.fetchall() or []))
+            return [
+                {
+                    "id": r["id"],
+                    "analysis_id": r.get("analysis_id"),
+                    "detected_emotion": r.get("detected_emotion"),
+                    "user_message": r.get("user_message"),
+                    "assistant_response": r.get("assistant_response"),
+                    "created_at": r["created_at"].isoformat() if hasattr(r.get("created_at"), "isoformat") else str(r.get("created_at") or ""),
+                }
+                for r in rows
+            ]
+    except Exception:
+        return []
 
 
 # ---------------------------------------------------------------------------
@@ -1371,10 +1447,40 @@ def build_support_for_analysis(user_id: int, analysis_id: int) -> tuple[str, str
 
     sit = _pick_situation(emo, "")
     pct = f"{detail['confidence_percent']:.1f}%" if detail.get("confidence_percent") is not None else "N/A"
+    emoji = EMOTION_META[emo]["emoji"]
+    openings = {
+        "sad": (
+            f"I noticed that your facial expression appears sad ({pct} confidence). "
+            "Would you like to talk about what's happening? I'm here to support you."
+        ),
+        "fear": (
+            f"It looks like your facial expression may indicate fear ({pct} confidence). "
+            "Would you like to share what's worrying you? Let's work through it together."
+        ),
+        "angry": (
+            f"Your facial expression appears tense or angry ({pct} confidence). "
+            "If something frustrated you, feel free to share—we can pause and work through it calmly."
+        ),
+        "happy": (
+            f"Your facial expression looks happy ({pct} confidence)! {emoji} "
+            "What positive moment are you celebrating today?"
+        ),
+        "surprise": (
+            f"Your facial expression appears surprised ({pct} confidence)! "
+            "Did something unexpected happen? Take a moment and tell me about it if you'd like."
+        ),
+        "disgust": (
+            f"Your facial expression may indicate discomfort or disgust ({pct} confidence). "
+            "If something bothered you, we can talk through setting healthy boundaries."
+        ),
+        "neutral": (
+            f"Hi! Your facial expression appears calm or neutral ({pct} confidence). "
+            "How is your day going so far? We can chat or set a small goal for today."
+        ),
+    }
     intro = (
-        f"Based on your selfie analysis (#{detail['id']}), the model predicted "
-        f"{EMOTION_META[emo]['emoji']} {detail.get('emotion_label')} ({pct} confidence). "
-        f"If that matches how you're feeling right now, here's some support:\n\n"
+        f"Based on selfie analysis #{detail['id']} ({emoji} {detail.get('emotion_label')} — {pct}):\n"
+        f"{openings.get(emo, openings['neutral'])}\n\n"
     )
     body = sit["build"]("")
     ctx = {"last_emotion": emo, "last_situation": sit["id"], "last_topic": "support", "last_analysis_id": int(detail["id"])}
@@ -1469,17 +1575,49 @@ def answer_with_meta(
             "general",
         )
 
-    # 7. Follow-up referencing previous situation in session context
+    # 7. Context-aware follow-up (including exam failure -> "can you help me?")
+    if re.search(r"\b(failed|fail|did not pass|didn'?t pass|flunked)\b", q) and re.search(r"\b(exam|examination|test|paper|subject|course)\b", q):
+        ctx["last_emotion"] = "sad"
+        ctx["last_situation"] = "exam_failed"
+        ctx["last_topic"] = "support"
+        return _pack(
+            "I understand that failing an examination can feel deeply disappointing — especially "
+            "when you worked hard or hoped for a different result. Remember: one examination does "
+            "not define your abilities or your future.\n\n"
+            "When you're ready, we can:\n"
+            "• Identify the 2–3 topics that felt toughest.\n"
+            "• Break them into a realistic, stress-free study plan.\n"
+            "• Build small daily revision wins.\n\n"
+            "Would you like me to help you build a simple study timetable?",
+            "sad",
+        )
+
+    if ctx.get("last_situation") == "exam_failed" and re.search(
+        r"\b(can you help|help me|yes|please|timetable|study plan|make a plan|how do i start|what should i do)\b",
+        q,
+    ):
+        ctx["last_topic"] = "study_plan"
+        return _pack(
+            "Absolutely! Let's build a simple, achievable recovery plan — one subject at a time:\n\n"
+            "1. List Weak Topics (15 min): Write down only the chapters where you lost the most marks.\n"
+            "2. Daily 45/15 Blocks: Study one focused topic for 45 minutes, then take a real 15-minute break.\n"
+            "3. Active Recall Over Re-reading: Close the book and write key points or solve 2 past questions.\n"
+            "4. Track One Win Per Day: Finish one small topic daily to rebuild momentum and confidence.\n"
+            "5. Talk & Reset: Ask a teacher, classmate, or trusted friend to explain the single hardest concept.\n\n"
+            "Tell me which subject or topic you want to start with first!",
+            "sad",
+        )
+
     if ctx.get("last_situation") and re.search(
-        r"\b(more tip|another tip|what else|still nervous|still scared|still sad|still angry|what should i say|how do i start|tell me more|more advice)\b",
+        r"\b(more tip|another tip|what else|still nervous|still scared|still sad|still angry|what should i say|how do i start|tell me more|more advice|can you help|help me|what should i do)\b",
         q,
     ):
         prev_sit = _find_situation_by_id(ctx.get("last_situation"))
         if prev_sit:
             emo = prev_sit["emotion"]
             return _pack(
-                f"Here's one more practical suggestion for your situation:\n\n{prev_sit['followup']}\n\n"
-                "Take it one step at a time — tell me how it's going if you'd like to talk more.",
+                f"Here's a practical next step for what you shared:\n\n{prev_sit['followup']}\n\n"
+                "Take it one step at a time — tell me more if you'd like to adjust the plan.",
                 emo,
             )
 
@@ -1507,36 +1645,141 @@ def answer_with_meta(
             ctx.update(new_ctx)
             return _pack(reply, emo)
 
-    # 10. Built-in doubt-clarification helper (ML, Python, web stack, study, career, app)
+    # 10. Built-in conversational helpers (identity, date/time, jokes, quotes, unit conversion, knowledge)
+    smart_reply = _answer_conversational_builtin(q, raw)
+    if smart_reply is not None:
+        reply_text, tag = smart_reply
+        ctx["last_topic"] = tag
+        return _pack(reply_text, tag if tag in EMOTION_META else "doubt")
+
     doubt_reply = _answer_general_doubt(q)
     if doubt_reply is not None:
         ctx["last_topic"] = "doubt"
         return _pack(doubt_reply, "doubt")
 
-    # 11. Honest fallback explaining how to unlock full open-ended Gemini AI answers
+    # 11. Free zero-API-key Wikipedia factual summary lookup (real sourced facts for general questions)
+    if len(raw) >= 4 and len(raw.split()) <= 14:
+        wiki = lookup_wikipedia_summary(raw)
+        if wiki is not None:
+            summary, url = wiki
+            ctx["last_topic"] = "knowledge"
+            return _pack(
+                f"{summary}\n\nSource: {url}\n"
+                "(Want deeper multi-turn answers or creative writing? Add a free GEMINI_API_KEY in `.env`.)",
+                "doubt",
+            )
+
+    # 12. Honest, helpful fallback (never dead-end; points to Gemini AI for unlimited open-ended chat)
     if is_gemini_configured():
         return _pack(
             "I couldn't reach the Gemini AI service right now (check your internet connection or "
             "GEMINI_API_KEY in `.env`), so I answered in Built-In Mode.\n\n"
-            "Please try again in a moment, or ask about your selfie analytics, math, coding/ML "
-            "topics, or how you're feeling today.",
+            f"About \"{raw[:80]}\": try rephrasing it as a short factual topic (like \"What is photosynthesis?\"), "
+            "a math calculation, a coding/ML doubt, or tell me how you're feeling today.",
             "general",
         )
 
     return _pack(
-        "I'm currently running in Built-In Mode (no Gemini API key is configured yet), so I can't "
-        "look up completely open-ended questions without making things up.\n\n"
-        "Right now I CAN answer:\n"
-        "• Math calculations (e.g., \"25 * 4 + 10\" or \"15% of 200\")\n"
-        "• Coding, ML, Flask, SQL, security, study, resume & app doubts\n"
-        "• All 7 emotional situations (fear, sadness, anger, happy, surprise, disgust, neutral)\n"
-        "• Your real selfie analysis stats, history, and confidence scores\n\n"
-        "To unlock full AI answers for ANY doubt in the world:\n"
-        "1. Get a free API key from https://aistudio.google.com/apikey\n"
-        "2. Add GEMINI_API_KEY=your_key to your project's .env file\n"
-        "3. Restart the app — the badge at the top will switch to Gemini AI Active.",
+        f"I received your question: \"{raw[:100]}\".\n\n"
+        "I'm currently running in Built-In Mode (no GEMINI_API_KEY is configured yet), and I couldn't "
+        "find an exact offline match or web summary for that phrasing right now.\n\n"
+        "Try asking me:\n"
+        "• General knowledge (e.g., \"Who is Albert Einstein?\" or \"What is photosynthesis?\")\n"
+        "• Math & conversions (e.g., \"25 * 4 + 10\", \"15% of 200\", \"100 C to F\")\n"
+        "• Jokes, quotes, fun facts, date/time, coding, ML, Flask, SQL & study tips\n"
+        "• All 7 emotional situations or your real selfie analysis history\n\n"
+        "Tip: For unlimited generative AI answers on ANY prompt (essays, code writing, creative stories), "
+        "add GEMINI_API_KEY=your_key from https://aistudio.google.com/apikey to `.env` and restart.",
         "general",
     )
+
+
+_JOKES = (
+    "Why do programmers prefer dark mode? Because light attracts bugs!",
+    "Why was the computer cold? It left its Windows open.",
+    "Why did the SQL query walk out of the bar? Because it couldn't find a table to join!",
+    "Why do Python developers wear glasses? Because they don't C#.",
+    "Parallel lines have so much in common — it's a shame they'll never meet.",
+)
+
+_FUN_FACTS = (
+    "Honey never spoils — edible 3,000-year-old jars of honey have been found in ancient Egyptian tombs.",
+    "Octopuses have three hearts and blue copper-based blood.",
+    "A day on Venus is longer than a year on Venus because it rotates very slowly.",
+    "Bananas are botanically berries, while strawberries are not!",
+    "Your brain uses roughly 20% of your body's energy even though it is only about 2% of your weight.",
+)
+
+
+def _try_unit_conversion(q: str) -> str | None:
+    m = re.search(
+        r"(-?\d+(?:\.\d+)?)\s*(?:°\s*)?(c|celsius|f|fahrenheit|km|kilometer|kilometers|mi|mile|miles|kg|kilogram|kilograms|lb|lbs|pound|pounds|m|meter|meters|ft|foot|feet)\s+(?:to|in|into)\s+(?:°\s*)?(c|celsius|f|fahrenheit|km|kilometer|kilometers|mi|mile|miles|kg|kilogram|kilograms|lb|lbs|pound|pounds|m|meter|meters|ft|foot|feet)\b",
+        q,
+    )
+    if not m:
+        return None
+    val = float(m.group(1))
+    u1, u2 = m.group(2), m.group(3)
+    norm = {
+        "c": "c", "celsius": "c", "f": "f", "fahrenheit": "f",
+        "km": "km", "kilometer": "km", "kilometers": "km", "mi": "mi", "mile": "mi", "miles": "mi",
+        "kg": "kg", "kilogram": "kg", "kilograms": "kg", "lb": "lb", "lbs": "lb", "pound": "lb", "pounds": "lb",
+        "m": "m", "meter": "m", "meters": "m", "ft": "ft", "foot": "ft", "feet": "ft",
+    }
+    a, b = norm[u1], norm[u2]
+    if a == b:
+        return f"{val:g} {a.upper()} = {val:g} {b.upper()}"
+    conv = {
+        ("c", "f"): (val * 9 / 5 + 32, "°C", "°F"),
+        ("f", "c"): ((val - 32) * 5 / 9, "°F", "°C"),
+        ("km", "mi"): (val * 0.621371, "km", "miles"),
+        ("mi", "km"): (val / 0.621371, "miles", "km"),
+        ("kg", "lb"): (val * 2.20462, "kg", "lbs"),
+        ("lb", "kg"): (val / 2.20462, "lbs", "kg"),
+        ("m", "ft"): (val * 3.28084, "m", "ft"),
+        ("ft", "m"): (val / 3.28084, "ft", "m"),
+    }
+    res = conv.get((a, b))
+    if not res:
+        return None
+    out, la, lb = res
+    return f"Conversion: {val:g} {la} = {out:.2f} {lb}"
+
+
+def _answer_conversational_builtin(q: str, _raw: str) -> tuple[str, str] | None:
+    if re.search(r"\b(how are you|how's it going|how are u|how do you feel)\b", q):
+        return (
+            "I'm doing great and ready to help! How are you doing today — want to chat, "
+            "ask a question, or check your latest selfie analysis?",
+            "happy",
+        )
+    if re.search(r"\b(who are you|what is your name|what are you|who made you|who built you|what can you do)\b", q):
+        mode = "Gemini AI Active" if is_gemini_configured() else "Built-In Mode + Wikipedia Knowledge Lookup"
+        return (
+            "I'm the **Emotion AI Assistant** built inside your Emotion-Based Selfie Analyzer!\n"
+            f"Current engine: **{mode}**.\n\n"
+            "I can help with:\n"
+            "• Explaining your real selfie predictions & emotion history\n"
+            "• Supportive conversations for all 7 facial expressions & tough situations\n"
+            "• Math, unit conversions, coding/ML doubts, study tips & general knowledge lookups\n"
+            "• Jokes, fun facts, daily motivation, and live date/time!",
+            "general",
+        )
+    if re.search(r"\b(what time|current time|time now|what(?:'s| is) the time)\b", q):
+        return (f"The current local server time is **{datetime.now().strftime('%I:%M %p')}**.", "doubt")
+    if re.search(r"\b(today'?s date|what date|what day is it|current date)\b", q):
+        return (f"Today is **{datetime.now().strftime('%A, %B %d, %Y')}**.", "doubt")
+    if re.search(r"\b(tell me a joke|make me laugh|say something funny|\bjoke\b)\b", q):
+        return (random.choice(_JOKES), "happy")
+    if re.search(r"\b(fun fact|interesting fact|tell me a fact|something interesting)\b", q):
+        return (f"Fun fact: {random.choice(_FUN_FACTS)}", "doubt")
+    if re.search(r"\b(motivate me|motivation|quote|inspire me|positive quote)\b", q):
+        item = random.choice(DAILY_MOTIVATIONS)
+        return (f"“{item['quote']}”\n— Theme: {item['theme']}", "happy")
+    conv = _try_unit_conversion(q)
+    if conv is not None:
+        return (conv, "doubt")
+    return None
 
 
 def answer_with_context(

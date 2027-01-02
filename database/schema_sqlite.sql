@@ -123,6 +123,50 @@ CREATE TABLE IF NOT EXISTS assistant_messages (
     FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS user_activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NULL,
+    event_type TEXT NOT NULL,
+    identifier_tried TEXT NULL,
+    status TEXT NOT NULL DEFAULT 'success',
+    details TEXT NULL,
+    ip_address TEXT NULL,
+    user_agent TEXT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_activity_user_time ON user_activity (user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_user_activity_event_time ON user_activity (event_type, created_at);
+
+CREATE VIEW IF NOT EXISTS emotion_analysis AS
+SELECT
+    sa.id, sa.user_id, sa.original_filename, sa.stored_filename,
+    ec.name AS predicted_emotion, ec.display_label AS emotion_label,
+    sa.confidence_score, sa.face_detected, sa.context_tag,
+    sa.model_version, sa.inference_time_ms, sa.analyzed_at
+FROM selfie_analyses sa
+LEFT JOIN emotion_classes ec ON ec.id = sa.dominant_emotion_id;
+
+CREATE VIEW IF NOT EXISTS emotion_history AS
+SELECT
+    sa.id, sa.user_id, ec.name AS emotion_name, ec.display_label AS emotion_label,
+    sa.confidence_score, sa.original_filename, sa.context_tag, sa.analyzed_at
+FROM selfie_analyses sa
+LEFT JOIN emotion_classes ec ON ec.id = sa.dominant_emotion_id;
+
+CREATE TABLE IF NOT EXISTS chatbot_conversations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    analysis_id INTEGER NULL,
+    detected_emotion TEXT NULL,
+    user_message TEXT NOT NULL,
+    assistant_response TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE CASCADE,
+    FOREIGN KEY (analysis_id) REFERENCES selfie_analyses (id) ON UPDATE CASCADE ON DELETE SET NULL
+);
+
 INSERT OR IGNORE INTO emotion_classes (name, display_label, description) VALUES
     ('angry',    'Angry',    'Facial expression indicating anger or frustration'),
     ('disgust',  'Disgust',  'Facial expression indicating disgust or aversion'),

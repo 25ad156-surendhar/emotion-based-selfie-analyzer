@@ -41,15 +41,15 @@
       // Legend
       ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
       ctx.textBaseline = "middle";
-      ctx.fillStyle = "#4f46e5";
+      ctx.fillStyle = "#8b5cf6";
       ctx.fillRect(padL, 10, 12, 12);
-      ctx.fillStyle = "#0f172a";
+      ctx.fillStyle = "#f1f5f9";
       ctx.textAlign = "left";
       ctx.fillText(labelA, padL + 18, 16);
 
-      ctx.fillStyle = "#06b6d4";
+      ctx.fillStyle = "#22d3ee";
       ctx.fillRect(padL + 115, 10, 12, 12);
-      ctx.fillStyle = "#0f172a";
+      ctx.fillStyle = "#f1f5f9";
       ctx.fillText(labelB, padL + 133, 16);
 
       // Gridlines (0..100%)
@@ -57,12 +57,12 @@
       ctx.textAlign = "right";
       [0, 25, 50, 75, 100].forEach((tick) => {
         const y = padT + chartH - (tick / 100) * chartH;
-        ctx.strokeStyle = "#e2e8f0";
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
         ctx.beginPath();
         ctx.moveTo(padL, y);
         ctx.lineTo(width - padR, y);
         ctx.stroke();
-        ctx.fillStyle = "#64748b";
+        ctx.fillStyle = "#94a3b8";
         ctx.fillText(`${tick}%`, padL - 8, y);
       });
 
@@ -75,13 +75,13 @@
         const hA = (Math.max(0, Math.min(100, d.a_percent)) / 100) * chartH;
         const hB = (Math.max(0, Math.min(100, d.b_percent)) / 100) * chartH;
 
-        ctx.fillStyle = "#4f46e5";
+        ctx.fillStyle = "#8b5cf6";
         ctx.fillRect(cx - barW - gap / 2, padT + chartH - hA, barW, hA);
 
-        ctx.fillStyle = "#06b6d4";
+        ctx.fillStyle = "#22d3ee";
         ctx.fillRect(cx + gap / 2, padT + chartH - hB, barW, hB);
 
-        ctx.fillStyle = "#334155";
+        ctx.fillStyle = "#cbd5e1";
         ctx.font = '600 11.5px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = "center";
         ctx.textBaseline = "top";

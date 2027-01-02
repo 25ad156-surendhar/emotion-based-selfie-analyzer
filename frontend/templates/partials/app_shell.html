@@ -44,9 +44,17 @@
         <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-assistant"></use></svg>
         <span>AI Assistant</span>
       </a>
+      <a href="{{ url_for('wellness.wellness_page') }}" class="sidebar-link {% if active_nav == 'wellness' %}is-active{% endif %}">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-sparkles"></use></svg>
+        <span>Wellness &amp; Music</span>
+      </a>
       <a href="{{ url_for('dashboard.reports') }}" class="sidebar-link {% if active_nav == 'reports' %}is-active{% endif %}">
         <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-file-text"></use></svg>
         <span>Reports</span>
+      </a>
+      <a href="{{ url_for('activity.activity_log') }}" class="sidebar-link {% if active_nav == 'activity' %}is-active{% endif %}">
+        <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-shield"></use></svg>
+        <span>{% if is_admin %}Logins &amp; Activity{% else %}Activity Log{% endif %}</span>
       </a>
       <a href="{{ url_for('dashboard.profile') }}" class="sidebar-link {% if active_nav == 'profile' %}is-active{% endif %}">
         <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-user"></use></svg>
@@ -156,6 +164,13 @@
     </div>
   </div>
 </dialog>
+
+{% if active_nav != 'assistant' %}
+<a href="{{ url_for('assistant.chat_page') }}" class="floating-assistant-btn" aria-label="Open AI Emotional Support Assistant" title="AI Emotional Support Assistant">
+  <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-assistant"></use></svg>
+  <span>AI Assistant</span>
+</a>
+{% endif %}
 
 <script src="{{ url_for('static', filename='js/share.js') }}" defer></script>
 {% endblock %}

@@ -29,7 +29,7 @@
         {% if gemini_active %}
           <span class="badge badge-success">Gemini AI Active</span>
         {% else %}
-          <span class="badge badge-neutral">Built-In Mode</span>
+          <span class="badge badge-neutral" title="Handles emotions, analytics, math, conversions, jokes, coding & live Wikipedia lookups. Add GEMINI_API_KEY in .env for unlimited generative AI.">Built-In + Knowledge Mode</span>
         {% endif %}
         <form method="post" action="{{ url_for('assistant.clear_chat') }}" data-confirm="Clear your saved conversation history?" style="margin:0;">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -38,17 +38,22 @@
       </div>
     </div>
 
-    <div class="chat-messages" id="chat-messages" aria-live="polite" aria-label="Chat conversation">
+    <div class="chat-messages" id="chat-messages" aria-live="polite" aria-label="Chat conversation" data-user-initials="{{ (current_user.full_name.split()[0][0] if current_user and current_user.full_name else 'U')|upper }}">
       {% for msg in messages %}
         <div class="chat-entry {{ msg.role }}">
-          {% if msg.role == 'bot' and (msg.emoji or msg.emotion_label) %}
-            <span class="chat-emotion-pill emo-{{ msg.emotion or 'general' }}">
-              <span aria-hidden="true">{{ msg.emoji or '💬' }}</span>
-              <span>{{ msg.emotion_label or 'Emotion AI Assistant' }}</span>
-            </span>
-          {% endif %}
-          <div class="chat-msg {{ msg.role }}">{{ msg.text }}</div>
-          <span class="chat-time tabular">{{ msg.timestamp }}</span>
+          <div class="chat-row {{ msg.role }}">
+            <span class="chat-msg-avatar {{ msg.role }}" aria-hidden="true">{{ 'AI' if msg.role == 'bot' else (current_user.full_name.split()[0][0]|upper if current_user and current_user.full_name else 'U') }}</span>
+            <div class="chat-bubble-col">
+              {% if msg.role == 'bot' and (msg.emoji or msg.emotion_label) %}
+                <span class="chat-emotion-pill emo-{{ msg.emotion or 'general' }}">
+                  <span aria-hidden="true">{{ msg.emoji or '💬' }}</span>
+                  <span>{{ msg.emotion_label or 'Emotion AI Assistant' }}</span>
+                </span>
+              {% endif %}
+              <div class="chat-msg {{ msg.role }}">{{ msg.text }}</div>
+              <span class="chat-time tabular">{{ msg.timestamp }}</span>
+            </div>
+          </div>
         </div>
       {% endfor %}
     </div>
@@ -79,6 +84,34 @@
   </section>
 
   <aside style="display: flex; flex-direction: column; gap: 18px;">
+    <section class="card" aria-label="Current detected facial expression">
+      <div class="panel-header" style="margin-bottom: 10px;">
+        <h3>Latest Expression</h3>
+        {% if stats.latest_analysis %}
+          <span class="badge badge-primary">#{{ stats.latest_analysis.id }}</span>
+        {% endif %}
+      </div>
+      {% if stats.latest_analysis %}
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px;">
+          <strong style="font-size: 20px; color: #f8fafc;">{{ stats.latest_analysis.emotion_label or 'Unknown' }}</strong>
+          <span class="badge badge-success tabular">
+            {% if stats.latest_analysis.confidence_score is not none %}{{ "%.2f"|format(stats.latest_analysis.confidence_score * 100) }}%{% else %}&mdash;{% endif %}
+          </span>
+        </div>
+        <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 10px;">
+          Predicted visible facial expression (not confirmed feelings).
+        </p>
+        <a href="{{ url_for('assistant.chat_page', from_analysis=stats.latest_analysis.id) }}" class="btn btn-secondary btn-sm btn-block">
+          Talk About This Result
+        </a>
+      {% else %}
+        <p style="font-size: 13px; color: var(--text-secondary); margin: 0 0 10px;">
+          No selfie analyzed yet. Upload one to get expression-aware support.
+        </p>
+        <a href="{{ url_for('analyzer.analyze') }}" class="btn btn-secondary btn-sm btn-block">Analyze Selfie</a>
+      {% endif %}
+    </section>
+
     <section class="card">
       <div class="panel-header">
         <h3>Try Sharing a Situation</h3>
@@ -131,5 +164,5 @@
   </aside>
 </div>
 
-<script src="{{ url_for('static', filename='js/assistant.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/assistant.js') }}?v=3" defer></script>
 {% endblock %}

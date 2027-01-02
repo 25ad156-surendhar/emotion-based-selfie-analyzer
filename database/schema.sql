@@ -158,6 +158,106 @@ CREATE TABLE IF NOT EXISTS `model_runs` (
     UNIQUE KEY `uq_model_runs_version` (`model_version`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ------------------------------------------------------------------------------
+-- 8. Multi-face analysis records (group photo support + Grad-CAM metadata)
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `analysis_faces` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `analysis_id` BIGINT UNSIGNED NOT NULL,
+    `face_index` SMALLINT UNSIGNED NOT NULL,
+    `face_bbox_x` SMALLINT UNSIGNED NULL,
+    `face_bbox_y` SMALLINT UNSIGNED NULL,
+    `face_bbox_w` SMALLINT UNSIGNED NULL,
+    `face_bbox_h` SMALLINT UNSIGNED NULL,
+    `dominant_emotion_id` TINYINT UNSIGNED NULL,
+    `confidence_score` DECIMAL(6, 5) NULL,
+    `probabilities_json` TEXT NULL,
+    `face_filename` VARCHAR(255) NULL,
+    `gradcam_filename` VARCHAR(255) NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_analysis_face_index` (`analysis_id`, `face_index`),
+    CONSTRAINT `fk_analysis_faces_analysis`
+        FOREIGN KEY (`analysis_id`) REFERENCES `selfie_analyses` (`id`)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    CONSTRAINT `fk_analysis_faces_emotion`
+        FOREIGN KEY (`dominant_emotion_id`) REFERENCES `emotion_classes` (`id`)
+        ON UPDATE CASCADE ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------------
+-- 9. AI Assistant chatbot conversation messages (scoped per user)
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `assistant_messages` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id` BIGINT UNSIGNED NOT NULL,
+    `role` VARCHAR(16) NOT NULL,
+    `emotion` VARCHAR(32) NULL,
+    `emoji` VARCHAR(16) NULL,
+    `message_text` TEXT NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_assistant_messages_user` (`user_id`, `id`),
+    CONSTRAINT `fk_assistant_messages_user`
+        FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+        ON UPDATE CASCADE ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------------
+-- 10. User activity & login audit log
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `user_activity` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id` BIGINT UNSIGNED NULL,
+    `event_type` VARCHAR(48) NOT NULL,
+    `identifier_tried` VARCHAR(254) NULL,
+    `status` VARCHAR(16) NOT NULL DEFAULT 'success',
+    `details` TEXT NULL,
+    `ip_address` VARCHAR(64) NULL,
+    `user_agent` VARCHAR(255) NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_user_activity_user_time` (`user_id`, `created_at`),
+    KEY `idx_user_activity_event_time` (`event_type`, `created_at`),
+    CONSTRAINT `fk_user_activity_user`
+        FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+        ON UPDATE CASCADE ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Non-destructive compatibility views matching requested table names
+CREATE OR REPLACE VIEW `emotion_analysis` AS
+SELECT
+    sa.`id`, sa.`user_id`, sa.`original_filename`, sa.`stored_filename`,
+    ec.`name` AS `predicted_emotion`, ec.`display_label` AS `emotion_label`,
+    sa.`confidence_score`, sa.`face_detected`, sa.`context_tag`,
+    sa.`model_version`, sa.`inference_time_ms`, sa.`analyzed_at`
+FROM `selfie_analyses` sa
+LEFT JOIN `emotion_classes` ec ON ec.`id` = sa.`dominant_emotion_id`;
+
+CREATE OR REPLACE VIEW `emotion_history` AS
+SELECT
+    sa.`id`, sa.`user_id`, ec.`name` AS `emotion_name`, ec.`display_label` AS `emotion_label`,
+    sa.`confidence_score`, sa.`original_filename`, sa.`context_tag`, sa.`analyzed_at`
+FROM `selfie_analyses` sa
+LEFT JOIN `emotion_classes` ec ON ec.`id` = sa.`dominant_emotion_id`;
+
+CREATE TABLE IF NOT EXISTS `chatbot_conversations` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id` BIGINT UNSIGNED NOT NULL,
+    `analysis_id` BIGINT UNSIGNED NULL,
+    `detected_emotion` VARCHAR(32) NULL,
+    `user_message` TEXT NOT NULL,
+    `assistant_response` TEXT NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_chatbot_conv_user_time` (`user_id`, `created_at`),
+    CONSTRAINT `fk_chatbot_conv_user`
+        FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    CONSTRAINT `fk_chatbot_conv_analysis`
+        FOREIGN KEY (`analysis_id`) REFERENCES `selfie_analyses` (`id`)
+        ON UPDATE CASCADE ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Reference emotion class rows (FER-2013 taxonomy; no fake users or predictions)
 INSERT INTO `emotion_classes` (`name`, `display_label`, `description`) VALUES
     ('angry',    'Angry',    'Facial expression indicating anger or frustration'),

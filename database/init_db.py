@@ -53,7 +53,11 @@ def initialize_mysql() -> None:
         cursor = conn.cursor()
         try:
             for statement in sql_script.split(";"):
-                cleaned = statement.strip()
+                lines = [
+                    ln for ln in statement.splitlines()
+                    if ln.strip() and not ln.strip().startswith("--")
+                ]
+                cleaned = "\n".join(lines).strip()
                 if cleaned:
                     cursor.execute(cleaned)
             conn.commit()

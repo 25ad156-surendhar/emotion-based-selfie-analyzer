@@ -1,0 +1,202 @@
+{% extends "partials/app_shell.html" %}
+
+{% block title %}Login &amp; Activity Log — {{ app_name }}{% endblock %}
+{% block page_title %}Login &amp; Activity Log{% endblock %}
+
+{% block app_content %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+
+{% if db_warning %}
+  <div class="alert alert-warning" role="alert" style="margin-bottom: 20px;">
+    <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-alert-circle"></use></svg>
+    <div class="alert-content">{{ db_warning }}</div>
+  </div>
+{% endif %}
+
+{% if admin_mode %}
+  <section class="welcome-banner" style="margin-bottom: 22px;">
+    <div>
+      <h2>Website Login Audit (Admin View)</h2>
+      <p>
+        Monitor registered users, login counts, failed sign-in attempts, and real activity timestamps stored in the database.
+      </p>
+    </div>
+    <span class="badge badge-success">Admin Access Enabled</span>
+  </section>
+
+  <!-- Registered Users Summary -->
+  <section class="card" style="margin-bottom: 22px;">
+    <div class="panel-header">
+      <div>
+        <h3>Registered Accounts</h3>
+        <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+          Every account stored in the <code>users</code> table with real login and analysis counts.
+        </p>
+      </div>
+      <span class="badge badge-primary tabular">{{ users_summary|length }} user{{ '' if users_summary|length == 1 else 's' }}</span>
+    </div>
+
+    {% if users_summary %}
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Email</th>
+              <th>Logins</th>
+              <th>Analyses</th>
+              <th>Last Login</th>
+              <th>Joined</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in users_summary %}
+              <tr>
+                <td>
+                  <strong>{{ u.full_name }}</strong>
+                  <div style="font-size: 12px; color: var(--text-muted);">@{{ u.username }}</div>
+                </td>
+                <td>{{ u.email }}</td>
+                <td class="tabular">{{ u.login_count }}</td>
+                <td class="tabular">{{ u.total_analyses }}</td>
+                <td class="tabular">{{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else 'Never' }}</td>
+                <td class="tabular">{{ u.created_at.strftime('%Y-%m-%d') if u.created_at else '—' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state"><h4>No users registered yet</h4></div>
+    {% endif %}
+  </section>
+
+  <!-- All Website Login Events -->
+  <section class="card" style="margin-bottom: 22px;">
+    <div class="panel-header">
+      <div>
+        <h3>Recent Website Logins &amp; Auth Events</h3>
+        <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+          Tracks successful logins, failed attempts, registrations, logouts, and password resets.
+        </p>
+      </div>
+      <span class="badge badge-neutral tabular">{{ all_logins|length }} events</span>
+    </div>
+
+    {% if all_logins %}
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Account / Identifier</th>
+              <th>Event</th>
+              <th>Status</th>
+              <th>IP Address</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ev in all_logins %}
+              <tr>
+                <td class="tabular">{{ ev.created_at.strftime('%Y-%m-%d %H:%M:%S') if ev.created_at else '—' }}</td>
+                <td>
+                  {% if ev.username %}
+                    <strong>{{ ev.full_name }}</strong>
+                    <div style="font-size: 12px; color: var(--text-muted);">@{{ ev.username }} &middot; {{ ev.email }}</div>
+                  {% else %}
+                    <span>{{ ev.identifier_tried or 'Unknown' }}</span>
+                  {% endif %}
+                </td>
+                <td><span class="badge badge-neutral">{{ ev.event_type.replace('_', ' ')|title }}</span></td>
+                <td>
+                  {% if ev.status == 'success' %}
+                    <span class="badge badge-success">Success</span>
+                  {% elif ev.status == 'failed' %}
+                    <span class="badge badge-warning">Failed</span>
+                  {% else %}
+                    <span class="badge badge-neutral">{{ ev.status|title }}</span>
+                  {% endif %}
+                </td>
+                <td class="tabular">{{ ev.ip_address or '—' }}</td>
+                <td style="font-size: 12.5px; color: var(--text-secondary);">{{ ev.details or '—' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <h4>No Login Events Recorded Yet</h4>
+        <p>New sign-ins, registrations, and failed login attempts will appear here automatically.</p>
+      </div>
+    {% endif %}
+  </section>
+{% endif %}
+
+<!-- Current User's Personal Activity Log -->
+<section class="card">
+  <div class="panel-header">
+    <div>
+      <h3>Your Account Activity</h3>
+      <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+        Personal sign-in and workspace audit history for @{{ current_user.username }}.
+      </p>
+    </div>
+    <span class="badge badge-neutral tabular">{{ my_logs|length }} event{{ '' if my_logs|length == 1 else 's' }}</span>
+  </div>
+
+  {% if my_logs %}
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Event</th>
+            <th>Status</th>
+            <th>Details</th>
+            <th>IP Address</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in my_logs %}
+            <tr>
+              <td class="tabular">{{ log.created_at.strftime('%Y-%m-%d %H:%M:%S') if log.created_at else '—' }}</td>
+              <td><span class="badge badge-primary">{{ log.event_type.replace('_', ' ')|title }}</span></td>
+              <td>
+                {% if log.status == 'success' %}
+                  <span class="badge badge-success">Success</span>
+                {% elif log.status == 'failed' %}
+                  <span class="badge badge-warning">Failed</span>
+                {% else %}
+                  <span class="badge badge-neutral">{{ log.status|title }}</span>
+                {% endif %}
+              </td>
+              <td>{{ log.details or '—' }}</td>
+              <td class="tabular">{{ log.ip_address or '—' }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">
+        <svg class="icon icon-lg" aria-hidden="true"><use href="{{ icons }}#icon-shield"></use></svg>
+      </div>
+      <h4>No Activity Recorded Yet</h4>
+      <p>Your future logins, selfie analyses, profile updates, and PDF exports will appear here.</p>
+    </div>
+  {% endif %}
+</section>
+
+{% if not admin_mode %}
+  <div class="disclaimer-box" style="margin-top: 20px;">
+    <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-shield"></use></svg>
+    <div>
+      <strong>Privacy Notice:</strong> For account security, you only see your own login and activity log here.
+      To enable the admin view of all website logins, set <code>ADMIN_USERNAMES=your_username</code> (or <code>ADMIN_EMAILS</code>) in <code>.env</code> and restart the server.
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

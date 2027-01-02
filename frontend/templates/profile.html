@@ -86,8 +86,43 @@
     </div>
     <div class="info-item">
       <div class="info-label">Authentication</div>
-      <div class="info-value">Flask Session &middot; MySQL &middot; scrypt Hash</div>
+      <div class="info-value">Flask Session &middot; Database &middot; scrypt Hash</div>
     </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 20px;">
+    <a href="{{ url_for('dashboard.history') }}" class="btn btn-secondary btn-block">
+      View Analysis History ({{ user_summary.total_analyses if user_summary is defined else 0 }})
+    </a>
+    <a href="{{ url_for('assistant.chat_page') }}" class="btn btn-secondary btn-block">
+      Access Chatbot History ({{ user_summary.chat_turns if user_summary is defined else 0 }})
+    </a>
+    <a href="{{ url_for('activity.activity_log') }}" class="btn btn-secondary btn-block">
+      Login &amp; Activity Log
+    </a>
+  </div>
+</section>
+
+<!-- Data Management -->
+<section class="card" style="margin-top: 22px;" aria-labelledby="data-mgmt-heading">
+  <div class="panel-header">
+    <div>
+      <h3 id="data-mgmt-heading">Data Management &amp; Privacy</h3>
+      <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+        Manage, export, or clear records belonging exclusively to your account (@{{ current_user.username }}).
+      </p>
+    </div>
+  </div>
+  <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+    <a href="{{ url_for('dashboard.export_my_data') }}" class="btn btn-primary btn-sm">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-download"></use></svg>
+      <span>Export My Data (JSON)</span>
+    </a>
+    <a href="{{ url_for('dashboard.history') }}" class="btn btn-secondary btn-sm">Manage Saved Analyses</a>
+    <form method="post" action="{{ url_for('assistant.clear_chat') }}" data-confirm="Clear all of your saved AI Assistant conversations?" style="margin:0;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-danger-outline btn-sm">Clear Chatbot History</button>
+    </form>
   </div>
 </section>
 

@@ -16,13 +16,16 @@ from datetime import datetime
 
 from flask import Blueprint, g, jsonify, redirect, render_template, request, session, url_for
 
+from backend.services.activity_service import log_user_activity
 from backend.services.assistant_service import (
     EMOTION_META,
     answer_with_meta,
     build_support_for_analysis,
     clear_user_chat_messages,
+    load_conversations,
     load_recent_chat_messages,
     save_chat_message,
+    save_conversation_turn,
 )
 from backend.services.dashboard_service import empty_dashboard_payload, get_user_dashboard_stats
 from backend.services.db import DatabaseUnavailableError
@@ -100,10 +103,16 @@ def chat_page():
 
 @assistant_bp.post("/assistant/message")
 @assistant_bp.post("/assistant")
+@assistant_bp.post("/api/assistant/chat")
 @login_required
 def send_message():
     verify_csrf_token()
-    question = request.form.get("question", "").strip()
+    question = (
+        request.form.get("question")
+        or (request.get_json(silent=True) or {}).get("message")
+        or (request.get_json(silent=True) or {}).get("question")
+        or ""
+    ).strip()
     if not question:
         return jsonify({"ok": False, "error": "Please type a message before sending."}), 400
     if len(question) > 1000:
@@ -137,6 +146,19 @@ def send_message():
 
     save_chat_message(user_id, "user", question, emotion=emo_meta["emotion"], emoji=None)
     save_chat_message(user_id, "bot", reply_text, emotion=emo_meta["emotion"], emoji=emo_meta["emoji"])
+    save_conversation_turn(
+        user_id=user_id,
+        user_message=question,
+        assistant_response=reply_text,
+        detected_emotion=new_context.get("last_emotion") or emo_meta["emotion"],
+        analysis_id=new_context.get("last_analysis_id"),
+    )
+    log_user_activity(
+        "assistant_message",
+        user_id=user_id,
+        status="info",
+        details=f"Assistant chat ({emo_meta['emotion']})",
+    )
 
     user_entry = {"role": "user", "text": question, "timestamp": now_ts}
     bot_entry = {
@@ -159,13 +181,21 @@ def send_message():
     )
 
 
+@assistant_bp.get("/api/assistant/history")
+@login_required
+def api_history():
+    user_id = int(g.current_user["id"])
+    return jsonify({"ok": True, "conversations": load_conversations(user_id, limit=50)})
+
+
 @assistant_bp.post("/assistant/clear")
+@assistant_bp.post("/api/assistant/clear-history")
 @login_required
 def clear_chat():
     verify_csrf_token()
     clear_user_chat_messages(int(g.current_user["id"]))
     session.pop(CONTEXT_SESSION_KEY, None)
     session.modified = True
-    if request.headers.get("Accept", "").startswith("application/json"):
+    if request.path.startswith("/api/") or request.headers.get("Accept", "").startswith("application/json"):
         return jsonify({"ok": True})
     return redirect(url_for("assistant.chat_page"))

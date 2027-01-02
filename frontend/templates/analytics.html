@@ -117,7 +117,7 @@
     </div>
     {% if stats.total_analyses > 0 %}
       <div class="chartjs-box">
-        <canvas id="cjs-distribution" aria-label="Emotion distribution chart"></canvas>
+        <canvas id="cjs-distribution" aria-label="Emotion distribution doughnut chart"></canvas>
       </div>
     {% else %}
       <div class="chart-empty">
@@ -129,17 +129,34 @@
 
   <article class="card chart-card">
     <div class="panel-header">
-      <h3>Daily Analysis Statistics</h3>
+      <h3>Emotion Frequency</h3>
+      <span class="badge badge-neutral">Bar Chart</span>
+    </div>
+    {% if stats.total_analyses > 0 %}
+      <div class="chartjs-box">
+        <canvas id="cjs-frequency" aria-label="Emotion frequency bar chart"></canvas>
+      </div>
+    {% else %}
+      <div class="chart-empty">
+        <strong>No emotion frequency data yet</strong>
+        <span>Counts for all 7 facial expressions will populate automatically.</span>
+      </div>
+    {% endif %}
+  </article>
+
+  <article class="card chart-card">
+    <div class="panel-header">
+      <h3>Analysis Activity Over Time</h3>
       <span class="badge badge-neutral">Last 30 Days</span>
     </div>
     {% if stats.total_analyses > 0 %}
       <div class="chartjs-box">
-        <canvas id="cjs-daily" aria-label="Daily analysis statistics chart"></canvas>
+        <canvas id="cjs-daily" aria-label="Analysis activity over time line chart"></canvas>
       </div>
     {% else %}
       <div class="chart-empty">
         <strong>No daily activity yet</strong>
-        <span>Daily counts will populate from MySQL automatically.</span>
+        <span>Daily counts will populate from the database automatically.</span>
       </div>
     {% endif %}
   </article>
@@ -231,7 +248,7 @@
   </div>
 </div>
 
-<!-- Chart.js (with clean automatic offline fallback in analytics_charts.js) -->
+<!-- Chart.js (with zero-dependency local Canvas fallback in analytics_charts.js) -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
-<script src="{{ url_for('static', filename='js/analytics_charts.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/analytics_charts.js') }}?v=3" defer></script>
 {% endblock %}

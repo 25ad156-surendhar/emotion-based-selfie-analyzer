@@ -11,8 +11,23 @@ from urllib.parse import urljoin, urlparse
 
 from flask import abort, flash, g, redirect, request, session, url_for
 
+from config import Config
+
 CSRF_SESSION_KEY = "_csrf_token"
 USER_SESSION_KEY = "user_id"
+
+
+def is_admin_user(user: dict | None) -> bool:
+    """Return True if `user` matches configured admin usernames/emails."""
+    if not user:
+        return False
+    if bool(user.get("is_admin")):
+        return True
+    username = str(user.get("username") or "").strip().lower()
+    email = str(user.get("email") or "").strip().lower()
+    return (username and username in Config.ADMIN_USERNAMES) or (
+        email and email in Config.ADMIN_EMAILS
+    )
 
 
 def generate_csrf_token() -> str:

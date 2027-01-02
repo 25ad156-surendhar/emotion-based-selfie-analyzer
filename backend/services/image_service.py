@@ -283,7 +283,6 @@ def process_uploaded_selfie(
         )
 
     if not prepared_faces:
-        cleanup_prepared_files(None)
         if original_path.exists():
             original_path.unlink()
         if annotated_path.exists():

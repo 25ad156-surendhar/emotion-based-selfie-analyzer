@@ -26,6 +26,7 @@ from flask import (
     url_for,
 )
 
+from backend.services.activity_service import log_user_activity
 from backend.services.analysis_service import (
     get_analysis_for_user,
     get_comparison_payload,
@@ -42,6 +43,7 @@ from backend.services.image_service import (
     cleanup_prepared_files,
     process_uploaded_selfie,
 )
+from backend.services.wellness_service import get_suggestions_for_emotion
 from backend.utils.security import login_required, verify_csrf_token
 from ml.predict import ModelNotReadyError
 
@@ -134,6 +136,15 @@ def analyze():
             context_tag=context_tag,
         )
         t_done = time.perf_counter()
+        log_user_activity(
+            "analysis_created",
+            user_id=user_id,
+            status="success",
+            details=(
+                f"Analysis #{analysis_id}: {prediction.get('predicted_emotion_label')} "
+                f"({prediction.get('confidence_percent')}%)"
+            ),
+        )
         timings = {
             "detect_ms": int((t_detect - t0) * 1000),
             "predict_ms": int((t_predict - t_detect) * 1000),
@@ -195,6 +206,7 @@ def result(analysis_id: int):
         "result.html",
         active_nav="analyze",
         analysis=analysis,
+        suggestions=get_suggestions_for_emotion(analysis.get("emotion_name")),
         context_tags=CONTEXT_TAGS,
         total_ms=total_ms,
     )

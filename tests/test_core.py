@@ -116,10 +116,40 @@ class AssistantGuardrailTests(unittest.TestCase):
         self.assertEqual(ctx.get("last_topic"), "doubt")
 
     def test_open_ended_query_gives_honest_gemini_hint_when_unconfigured(self):
-        with patch("backend.services.assistant_service.is_gemini_configured", return_value=False):
+        with (
+            patch("backend.services.assistant_service.is_gemini_configured", return_value=False),
+            patch("backend.services.assistant_service.lookup_wikipedia_summary", return_value=None),
+        ):
             reply, _, _ = answer_with_meta(1, "What is the capital of Japan?", {})
         self.assertIn("GEMINI_API_KEY", reply)
         self.assertNotIn("outside my scope", reply.lower())
+
+    def test_wikipedia_lookup_answers_general_knowledge_without_key(self):
+        with (
+            patch("backend.services.assistant_service.is_gemini_configured", return_value=False),
+            patch(
+                "backend.services.assistant_service.lookup_wikipedia_summary",
+                return_value=("**Tokyo**\nTokyo is the capital of Japan.", "https://en.wikipedia.org/wiki/Tokyo"),
+            ),
+        ):
+            reply, ctx, meta = answer_with_meta(1, "What is the capital of Japan?", {})
+        self.assertIn("Tokyo is the capital of Japan", reply)
+        self.assertIn("wikipedia.org", reply)
+        self.assertEqual(ctx.get("last_topic"), "knowledge")
+        self.assertEqual(meta["emotion"], "doubt")
+
+    def test_builtin_small_talk_time_joke_and_unit_conversion(self):
+        reply_hi, _, _ = answer_with_meta(1, "How are you?", {})
+        self.assertIn("doing great", reply_hi.lower())
+
+        reply_joke, _, _ = answer_with_meta(1, "Tell me a joke", {})
+        self.assertTrue(len(reply_joke) > 15)
+
+        reply_date, _, _ = answer_with_meta(1, "What is today's date?", {})
+        self.assertIn("Today is", reply_date)
+
+        reply_conv, _, _ = answer_with_meta(1, "100 C to F", {})
+        self.assertIn("212.00", reply_conv)
 
     def test_gemini_mode_answers_any_doubt_when_configured(self):
         with (

@@ -46,7 +46,7 @@ TIMESTAMP_COLUMNS = {
 }
 
 _RETURNING_ID_TABLES = re.compile(
-    r"^\s*INSERT\s+INTO\s+(?:public\.)?(users|selfie_analyses|generated_reports)\b",
+    r"^\s*INSERT\s+INTO\s+(?:public\.)?(users|selfie_analyses|generated_reports|assistant_messages|chatbot_conversations|user_activity)\b",
     re.IGNORECASE,
 )
 

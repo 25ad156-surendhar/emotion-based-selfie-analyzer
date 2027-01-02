@@ -146,25 +146,29 @@
 
   function initKpiCountUp() {
     if (reducedMotion) return;
-    document.querySelectorAll(".kpi-value").forEach((el) => {
+    document.querySelectorAll(".kpi-value, .result-confidence-value").forEach((el) => {
       const raw = (el.textContent || "").trim();
-      if (!/^\d+$/.test(raw)) return; // Skip non-integer text like "Happy" or "—"
-      const target = parseInt(raw, 10);
-      if (target <= 0 || target > 100000) return;
+      const match = raw.match(/^(\d+(?:\.\d+)?)(%?)$/);
+      if (!match) return; // Skip non-numeric text like "Happy" or "—"
+      const target = parseFloat(match[1]);
+      const suffix = match[2] || "";
+      const decimals = (match[1].split(".")[1] || "").length;
+      if (!Number.isFinite(target) || target <= 0 || target > 100000) return;
 
-      const duration = 780;
+      const duration = el.classList.contains("result-confidence-value") ? 960 : 780;
       const start = performance.now();
-      el.textContent = "0";
+      el.textContent = `${(0).toFixed(decimals)}${suffix}`;
 
       function step(now) {
         const t = Math.min(1, (now - start) / duration);
         // Smooth easeOutQuart
         const eased = 1 - Math.pow(1 - t, 4);
-        el.textContent = String(Math.round(target * eased));
+        const current = target * eased;
+        el.textContent = `${current.toFixed(decimals)}${suffix}`;
         if (t < 1) {
           window.requestAnimationFrame(step);
         } else {
-          el.textContent = String(target);
+          el.textContent = `${target.toFixed(decimals)}${suffix}`;
         }
       }
       window.requestAnimationFrame(step);

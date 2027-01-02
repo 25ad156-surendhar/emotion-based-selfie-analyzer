@@ -18,14 +18,17 @@ import threading
 
 from flask import Flask, g, jsonify, render_template, send_from_directory, session
 
+from backend.routes.activity import activity_bp
 from backend.routes.analyzer import analyzer_bp
 from backend.routes.assistant import assistant_bp
 from backend.routes.auth import auth_bp
 from backend.routes.dashboard import dashboard_bp
 from backend.routes.main import main_bp
+from backend.routes.wellness import wellness_bp
+from backend.services.activity_service import ensure_activity_schema_and_views
 from backend.services.auth_service import get_user_by_id
 from backend.services.db import DatabaseUnavailableError
-from backend.utils.security import USER_SESSION_KEY, generate_csrf_token
+from backend.utils.security import USER_SESSION_KEY, generate_csrf_token, is_admin_user
 from config import Config, get_config
 
 
@@ -156,9 +159,24 @@ def create_app(config_class: type[Config] | None = None) -> Flask:
     _ensure_mysql_initialized(cfg)
     _ensure_postgres_initialized(cfg)
 
+    app = Flask(
+        __name__,
+        template_folder=str(cfg.TEMPLATE_FOLDER),
+        static_folder=str(cfg.STATIC_FOLDER),
+    )
+    app.config.from_object(cfg)
+    app.permanent_session_lifetime = timedelta(hours=cfg.PERMANENT_SESSION_LIFETIME_HOURS)
+
+    # Safely add `user_activity` table & compatibility views without touching existing rows
+    try:
+        ensure_activity_schema_and_views()
+    except Exception:
+        pass
+
     # Background model warm-up so first selfie analysis is fast (skipped under unittest / reloader parent)
     should_warmup = (
         not app.config.get("TESTING")
+        and not getattr(cfg, "TESTING", False)
         and os.getenv("PREWARM_MODEL", "true").strip().lower() in {"1", "true", "yes", "on"}
         and (not cfg.DEBUG or os.getenv("WERKZEUG_RUN_MAIN") == "true")
     )
@@ -170,20 +188,14 @@ def create_app(config_class: type[Config] | None = None) -> Flask:
 
         threading.Thread(target=_bg_warmup, name="model-warmup", daemon=True).start()
 
-    app = Flask(
-        __name__,
-        template_folder=str(cfg.TEMPLATE_FOLDER),
-        static_folder=str(cfg.STATIC_FOLDER),
-    )
-    app.config.from_object(cfg)
-    app.permanent_session_lifetime = timedelta(hours=cfg.PERMANENT_SESSION_LIFETIME_HOURS)
-
     # Register blueprints
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(analyzer_bp)
     app.register_blueprint(assistant_bp)
+    app.register_blueprint(activity_bp)
+    app.register_blueprint(wellness_bp)
 
     @app.before_request
     def load_logged_in_user():
@@ -211,9 +223,11 @@ def create_app(config_class: type[Config] | None = None) -> Flask:
 
     @app.context_processor
     def inject_globals():
+        user = g.get("current_user")
         return {
             "app_name": cfg.APP_NAME,
-            "current_user": g.get("current_user"),
+            "current_user": user,
+            "is_admin": is_admin_user(user),
             "csrf_token": generate_csrf_token,
             "share_lan_url": share_lan_url,
         }
@@ -223,6 +237,9 @@ def create_app(config_class: type[Config] | None = None) -> Flask:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        # Prevent browser back-button from revealing cached private pages after logout
+        if session.get(USER_SESSION_KEY) and not response.headers.get("Cache-Control"):
+            response.headers["Cache-Control"] = "private, no-store, max-age=0"
         return response
 
     @app.get("/manifest.json")

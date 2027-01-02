@@ -1,0 +1,121 @@
+{% extends "partials/app_shell.html" %}
+
+{% block title %}Wellness Studio — {{ app_name }}{% endblock %}
+{% block page_title %}Wellness Studio{% endblock %}
+
+{% block app_content %}
+{% set icons = url_for('static', filename='images/icons.svg') %}
+
+<section class="welcome-banner" style="margin-bottom: 22px;">
+  <div>
+    <h2>Daily Wellness &amp; Calm Tools</h2>
+    <p>
+      Guided 4-4-6 breathing exercise, personalized mood suggestions, and offline music ideas — no external APIs required.
+    </p>
+  </div>
+  <span class="badge badge-success">Works Fully Offline</span>
+</section>
+
+<div class="dashboard-grid" style="align-items: start;">
+  <!-- FEATURE 3: INTERACTIVE BREATHING EXERCISE -->
+  <section class="card" aria-labelledby="breathing-heading">
+    <div class="panel-header">
+      <div>
+        <h3 id="breathing-heading">Interactive Breathing Exercise</h3>
+        <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+          4s Inhale &middot; 4s Hold &middot; 6s Exhale cycle to ease tension and steady focus.
+        </p>
+      </div>
+      <span class="badge badge-primary tabular" id="breath-cycles">0 cycles</span>
+    </div>
+
+    <div class="breath-stage">
+      <div class="breath-orb-wrap">
+        <div class="breath-ring-outer" aria-hidden="true"></div>
+        <div class="breath-circle" id="breath-circle">
+          <div class="breath-inner">
+            <span class="breath-phase" id="breath-phase">Ready</span>
+            <span class="breath-count tabular" id="breath-countdown">4-4-6</span>
+          </div>
+        </div>
+      </div>
+
+      <p class="breath-instruction" id="breath-instruction" aria-live="polite">
+        Press <strong>Start</strong> to begin a calm guided breathing cycle.
+      </p>
+
+      <div class="breath-meta-row tabular">
+        <span>Session timer: <strong id="breath-timer">00:00</strong></span>
+      </div>
+
+      <div class="breath-controls">
+        <button type="button" class="btn btn-primary btn-lg" id="breath-start-btn">Start</button>
+        <button type="button" class="btn btn-secondary btn-lg" id="breath-stop-btn" disabled>Stop</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURE 4: MUSIC RECOMMENDATIONS & SUGGESTIONS -->
+  <section class="card" id="music-section" data-music-map='{{ all_music|tojson }}' aria-labelledby="music-heading">
+    <div class="panel-header">
+      <div>
+        <h3 id="music-heading">Music &amp; Playlist Recommendations</h3>
+        <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+          Predefined offline mood playlists tailored to the expression you select.
+        </p>
+      </div>
+      <span class="badge badge-neutral" id="music-mood-badge">{{ music_pack.mood_label }}</span>
+    </div>
+
+    <div class="form-group" style="margin-bottom: 18px;">
+      <label class="form-label" for="music-emotion-select">Choose Facial Expression</label>
+      <select id="music-emotion-select" class="form-input">
+        {% for slug, label in emotion_classes %}
+          <option value="{{ slug }}" {% if selected_emotion == slug %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <p id="music-description" style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 14px;">
+      {{ music_pack.description }}
+    </p>
+
+    <div class="playlist-grid" id="music-playlist-grid">
+      {% for pl in music_pack.playlists %}
+        <article class="playlist-card">
+          <div style="display: flex; justify-content: space-between; align-items: start; gap: 8px; margin-bottom: 6px;">
+            <strong>{{ pl.title }}</strong>
+            <span class="badge badge-primary tabular">{{ pl.tempo }}</span>
+          </div>
+          <div style="font-size: 12.5px; color: #67e8f9; margin-bottom: 4px;">{{ pl.style }}</div>
+          <p style="font-size: 13px; color: var(--text-secondary); margin: 0;">{{ pl.tip }}</p>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<!-- Personalized Suggestions Strip -->
+<section class="card" style="margin-top: 22px;" aria-labelledby="wellness-suggestions-heading">
+  <div class="panel-header">
+    <div>
+      <h3 id="wellness-suggestions-heading">Personalized Suggestions for {{ selected_emotion|capitalize }}</h3>
+      <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+        Optional everyday ideas — facial expression predictions do not guarantee how you feel.
+      </p>
+    </div>
+    <a href="{{ url_for('assistant.chat_page') }}" class="btn btn-secondary btn-sm">Talk to AI Assistant</a>
+  </div>
+
+  <div class="suggestions-grid" id="wellness-suggestions-grid">
+    {% for s in suggestions %}
+      <article class="suggestion-tile">
+        <strong>{{ s.title }}</strong>
+        <p>{{ s.detail }}</p>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+
+<script src="{{ url_for('static', filename='js/wellness.js') }}?v=1" defer></script>
+{% endblock %}

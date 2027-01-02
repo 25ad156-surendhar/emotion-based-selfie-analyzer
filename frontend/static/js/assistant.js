@@ -32,10 +32,23 @@
 
     scrollToBottom(false);
 
+    const userInitial = messages.getAttribute("data-user-initials") || "U";
+
     function appendEntry(role, text, timestamp, options) {
       const opts = options || {};
       const entry = document.createElement("div");
       entry.className = `chat-entry ${role}`;
+
+      const row = document.createElement("div");
+      row.className = `chat-row ${role}`;
+
+      const avatar = document.createElement("span");
+      avatar.className = `chat-msg-avatar ${role}`;
+      avatar.setAttribute("aria-hidden", "true");
+      avatar.textContent = role === "bot" ? "AI" : userInitial;
+
+      const col = document.createElement("div");
+      col.className = "chat-bubble-col";
 
       if (role === "bot" && (opts.emoji || opts.emotionLabel)) {
         const pill = document.createElement("span");
@@ -51,7 +64,7 @@
 
         pill.appendChild(emojiSpan);
         pill.appendChild(labelSpan);
-        entry.appendChild(pill);
+        col.appendChild(pill);
       }
 
       const bubble = document.createElement("div");
@@ -62,8 +75,11 @@
       timeEl.className = "chat-time tabular";
       timeEl.textContent = timestamp || localTimestamp();
 
-      entry.appendChild(bubble);
-      entry.appendChild(timeEl);
+      col.appendChild(bubble);
+      col.appendChild(timeEl);
+      row.appendChild(avatar);
+      row.appendChild(col);
+      entry.appendChild(row);
       messages.appendChild(entry);
       scrollToBottom(true);
       return entry;

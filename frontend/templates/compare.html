@@ -145,6 +145,15 @@
     </div>
   </section>
 
-  <script src="{{ url_for('static', filename='js/compare_chart.js') }}" defer></script>
+  <div class="disclaimer-box" role="note" style="margin-top: 20px;">
+    <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-alert-circle"></use></svg>
+    <div>
+      <strong>Interpretation Note:</strong> Differences between Analysis A and Analysis B compare
+      predicted <em>visible facial expressions</em> across two photos only. They are <strong>not</strong>
+      proof of emotional improvement, deterioration, or changes in mental well-being.
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/compare_chart.js') }}?v=3" defer></script>
 {% endif %}
 {% endblock %}

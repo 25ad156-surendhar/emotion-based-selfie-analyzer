@@ -148,6 +148,18 @@ class Config:
     SQLITE_PATH = Path(os.getenv("SQLITE_PATH", str(DATABASE_DIR / "app.db")))
     DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
 
+    # --- Optional Admin Audit Settings (comma-separated usernames/emails) ---
+    ADMIN_USERNAMES = {
+        u.strip().lower()
+        for u in os.getenv("ADMIN_USERNAMES", "").split(",")
+        if u.strip()
+    }
+    ADMIN_EMAILS = {
+        e.strip().lower()
+        for e in os.getenv("ADMIN_EMAILS", "").split(",")
+        if e.strip()
+    }
+
     # --- Optional Gemini AI Settings (unlocks general Q&A for ANY doubt) ---
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
     GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()

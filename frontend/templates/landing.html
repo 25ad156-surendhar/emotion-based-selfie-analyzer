@@ -18,6 +18,7 @@
       <ul class="nav-links">
         <li><a href="#how-it-works">How It Works</a></li>
         <li><a href="#features">Features</a></li>
+        <li><a href="#ai-assistant">AI Assistant</a></li>
         <li><a href="#security">Security</a></li>
       </ul>
     </nav>
@@ -63,17 +64,18 @@
 
         <div class="hero-cta">
           {% if current_user %}
-            <a href="{{ url_for('dashboard.home') }}" class="btn btn-primary btn-lg">
-              <span>Open Dashboard</span>
-              <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-arrow-right"></use></svg>
+            <a href="{{ url_for('analyzer.analyze') }}" class="btn btn-primary btn-lg">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-sparkles"></use></svg>
+              <span>Start Analysing</span>
             </a>
-            <a href="{{ url_for('dashboard.profile') }}" class="btn btn-secondary btn-lg">Manage Profile</a>
+            <a href="{{ url_for('dashboard.home') }}" class="btn btn-secondary btn-lg">Open Dashboard</a>
           {% else %}
-            <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-lg">
-              <span>Create Account</span>
-              <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-arrow-right"></use></svg>
+            <a href="{{ url_for('analyzer.analyze') }}" class="btn btn-primary btn-lg">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-sparkles"></use></svg>
+              <span>Start Analysing</span>
             </a>
             <a href="{{ url_for('auth.login') }}" class="btn btn-secondary btn-lg">Login</a>
+            <a href="{{ url_for('auth.register') }}" class="btn btn-ghost btn-lg">Register</a>
           {% endif %}
         </div>
 
@@ -94,12 +96,20 @@
       </div>
 
       <div class="hero-visual">
+        <span class="hero-float-chip top-left" aria-hidden="true">
+          <svg class="icon icon-sm" style="color: #22d3ee;"><use href="{{ icons }}#icon-sparkles"></use></svg>
+          7 Emotion Classes
+        </span>
         <div class="hero-visual-stage">
           <img src="{{ url_for('static', filename='images/hero-visual.svg') }}"
                alt="Diagram illustrating OpenCV 48x48 preprocessing, Keras CNN pipeline, 7 emotion classes, MySQL storage, and PDF reports"
                width="520" height="380">
           <div class="scanner-beam" aria-hidden="true"></div>
         </div>
+        <span class="hero-float-chip bottom-right" aria-hidden="true">
+          <svg class="icon icon-sm" style="color: #c4b5fd;"><use href="{{ icons }}#icon-cpu"></use></svg>
+          OpenCV YuNet + Grad-CAM
+        </span>
       </div>
     </div>
   </section>
@@ -201,6 +211,54 @@
           <h3>Responsive Pure Web UI</h3>
           <p>Crafted strictly with semantic HTML5, modern CSS3, Vanilla JavaScript, and locally hosted SVG icons for fast offline-ready loading.</p>
         </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- AI Emotional Support Assistant Showcase -->
+  <section id="ai-assistant" class="section section-alt">
+    <div class="container">
+      <div class="assistant-showcase reveal">
+        <div>
+          <span class="badge badge-primary" style="margin-bottom: 12px;">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-assistant"></use></svg>
+            <span>AI Emotional Support Assistant</span>
+          </span>
+          <h2 style="font-size: clamp(24px, 3vw, 34px); margin-bottom: 12px;">
+            Understand Your Results &amp; Get Practical Support
+          </h2>
+          <p style="color: #cbd5e1; margin-bottom: 18px;">
+            After classifying a selfie, talk with the built-in Emotion AI Assistant. Every conversation
+            is saved privately to your account database, connected to your real selfie history, and
+            works fully locally without requiring external APIs.
+          </p>
+          <ul class="tips-list" style="margin-bottom: 22px;">
+            <li>Situation-aware guidance for all 7 emotion categories.</li>
+            <li>Instant summaries of your real selfie analytics and trends.</li>
+            <li>Built-in safety guardrails and crisis helpline prioritization.</li>
+          </ul>
+          <a href="{{ url_for('assistant.chat_page') }}" class="btn btn-primary">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-assistant"></use></svg>
+            <span>Try AI Assistant</span>
+          </a>
+        </div>
+
+        <div class="assistant-showcase-preview" aria-label="Example AI Assistant conversation preview">
+          <div class="showcase-bubble user">
+            Explain my latest selfie prediction and give me a quick calming tip.
+          </div>
+          <div class="showcase-bubble bot">
+            <strong style="color: #67e8f9;">Emotion AI Assistant</strong><br>
+            Your latest scan reads real database history and highlights the top facial expression scores.
+            Take a slow 4-second inhale and 6-second exhale to reset your focus, then tell me what's on your mind.
+          </div>
+          <div class="showcase-bubble user">
+            What is my most frequent expression this week?
+          </div>
+          <div class="showcase-bubble bot">
+            I pull live counts straight from your saved analyses—zero mock or hardcoded numbers.
+          </div>
+        </div>
       </div>
     </div>
   </section>

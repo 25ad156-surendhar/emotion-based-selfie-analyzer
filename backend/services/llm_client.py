@@ -9,10 +9,80 @@ errors so the caller can fall back gracefully to the built-in support engine.
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from config import Config
+
+
+_TOPIC_PREFIX_RE = re.compile(
+    r"^(?:hey\s+|hi\s+|please\s+|can you\s+|could you\s+)?"
+    r"(?:tell me about|explain|define|what is the|what is a|what is an|what is|what are|"
+    r"who is the|who is|who was|who were|where is the|where is|when was|when did|"
+    r"meaning of|summary of|info about|search for|look up|give me info on)\s+",
+    re.IGNORECASE,
+)
+
+
+def _extract_search_query(question: str) -> str:
+    cleaned = question.strip().rstrip("?.! ")
+    cleaned = _TOPIC_PREFIX_RE.sub("", cleaned).strip()
+    return cleaned[:120]
+
+
+def lookup_wikipedia_summary(question: str, timeout_seconds: int = 4) -> tuple[str, str] | None:
+    """
+    Free, zero-API-key factual summary lookup using Wikipedia's public REST API.
+    Returns `(summary_text, source_url)` or `None` if offline/unavailable/ambiguous.
+    """
+    query = _extract_search_query(question)
+    if len(query) < 2 or len(query.split()) > 12:
+        return None
+
+    headers = {"User-Agent": "EmotionBasedSelfieAnalyzer/1.0 (local-student-project)"}
+    try:
+        search_url = (
+            "https://en.wikipedia.org/w/api.php?"
+            + urllib.parse.urlencode(
+                {
+                    "action": "query",
+                    "list": "search",
+                    "srsearch": query,
+                    "format": "json",
+                    "srlimit": 1,
+                    "utf8": 1,
+                }
+            )
+        )
+        req = urllib.request.Request(search_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+            sdata = json.loads(resp.read().decode("utf-8"))
+        hits = (sdata.get("query") or {}).get("search") or []
+        if not hits:
+            return None
+        title = str(hits[0].get("title") or "").strip()
+        if not title:
+            return None
+
+        encoded_title = urllib.parse.quote(title.replace(" ", "_"), safe="")
+        summary_url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{encoded_title}"
+        req2 = urllib.request.Request(summary_url, headers=headers)
+        with urllib.request.urlopen(req2, timeout=timeout_seconds) as resp2:
+            pdata = json.loads(resp2.read().decode("utf-8"))
+        extract = str(pdata.get("extract") or "").strip()
+        if not extract or pdata.get("type") == "disambiguation":
+            return None
+        if len(extract) > 620:
+            extract = extract[:620].rsplit(".", 1)[0].strip() + "."
+        page_url = (
+            (pdata.get("content_urls") or {}).get("desktop", {}).get("page")
+            or f"https://en.wikipedia.org/wiki/{encoded_title}"
+        )
+        return f"**{pdata.get('title', title)}**\n{extract}", page_url
+    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError, ValueError, KeyError):
+        return None
 
 
 def is_gemini_configured() -> bool:

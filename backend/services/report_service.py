@@ -46,6 +46,7 @@ from reportlab.platypus import (
 from backend.services.analysis_service import get_analysis_for_user
 from backend.services.dashboard_service import get_filtered_history, get_user_dashboard_stats
 from backend.services.db import get_db_cursor
+from backend.services.wellness_service import get_suggestions_for_emotion
 from config import Config
 
 EMOTION_HEX = {
@@ -304,6 +305,56 @@ def generate_pdf_report(analysis_id: int, user: dict) -> dict:
             )
         )
         elements.append(prob_table)
+
+    # Previous Analysis Summary (real database aggregates)
+    try:
+        user_stats = get_user_dashboard_stats(user_id)
+    except Exception:
+        user_stats = None
+    if user_stats is not None:
+        elements.append(Paragraph("Previous Analysis Summary", styles["section"]))
+        top_txt = (
+            f"{user_stats['top_emotion']['display_label']} ({user_stats['top_emotion']['occurrence_count']}×)"
+            if user_stats.get("top_emotion")
+            else "None yet"
+        )
+        avg_txt = (
+            f"{user_stats['summary']['avg_confidence_percent']:.2f}%"
+            if user_stats["summary"].get("avg_confidence_percent") is not None
+            else "—"
+        )
+        prev_table = Table(
+            [
+                ["Total Selfies Analyzed", str(user_stats["total_analyses"])],
+                ["Most Frequent Predicted Expression", top_txt],
+                ["Average Top Confidence", avg_txt],
+            ],
+            colWidths=[7.4 * cm, 9.4 * cm],
+        )
+        prev_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f8fafc")),
+                    ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 9.2),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                    ("PADDING", (0, 0), (-1, -1), 6),
+                ]
+            )
+        )
+        elements.append(prev_table)
+
+    # Supportive Suggestions (optional everyday tips)
+    suggestions = get_suggestions_for_emotion(analysis.get("emotion_name"))
+    if suggestions:
+        elements.append(Paragraph("Supportive Suggestions (Optional)", styles["section"]))
+        for sug in suggestions:
+            elements.append(
+                Paragraph(
+                    f"&bull; <b>{xml_escape(sug['title'])}:</b> {xml_escape(sug['detail'])}",
+                    styles["body"],
+                )
+            )
 
     elements.append(Spacer(1, 14))
     elements.append(

@@ -55,6 +55,27 @@
     const controlsLive = document.getElementById("camera-controls-live");
     const controlsCaptured = document.getElementById("camera-controls-captured");
 
+    // Cinematic face-scanning overlays
+    const uploadScanOverlay = document.getElementById("upload-scan-overlay");
+    const uploadScanTitle = document.getElementById("upload-scan-title");
+    const uploadScanSub = document.getElementById("upload-scan-sub");
+    const cameraScanOverlay = document.getElementById("camera-scan-overlay");
+    const cameraScanTitle = document.getElementById("camera-scan-title");
+    const cameraScanSub = document.getElementById("camera-scan-sub");
+
+    function setScanOverlay(active, titleText, subText) {
+      const overlay = activeMode === "camera" ? cameraScanOverlay : uploadScanOverlay;
+      const titleEl = activeMode === "camera" ? cameraScanTitle : uploadScanTitle;
+      const subEl = activeMode === "camera" ? cameraScanSub : uploadScanSub;
+      if (uploadScanOverlay) uploadScanOverlay.hidden = true;
+      if (cameraScanOverlay) cameraScanOverlay.hidden = true;
+      if (active && overlay) {
+        if (titleEl && titleText) titleEl.textContent = titleText;
+        if (subEl && subText) subEl.textContent = subText;
+        overlay.hidden = false;
+      }
+    }
+
     let activeMode = form.getAttribute("data-initial-mode") === "camera" ? "camera" : "upload";
     let selectedFile = null;
     let capturedBlob = null;
@@ -325,14 +346,24 @@
       submitBtn.disabled = true;
       submitBtn.classList.add("is-loading");
       const startedAt = performance.now();
+      const stages = [
+        "Detecting face with OpenCV...",
+        "Aligning 48×48 grayscale crop...",
+        "Classifying 7 facial expressions...",
+        "Computing Grad-CAM focus map...",
+        "Saving analysis to database...",
+      ];
       submitLabel.textContent = "Analyzing... 0.0s";
+      setScanOverlay(true, stages[0], "Elapsed: 0.0s");
       if (readyHint) {
         readyHint.textContent = "Detecting faces and classifying expression...";
       }
       const timerId = window.setInterval(() => {
-        const secs = ((performance.now() - startedAt) / 1000).toFixed(1);
-        submitLabel.textContent = `Analyzing... ${secs}s`;
-      }, 200);
+        const elapsed = (performance.now() - startedAt) / 1000;
+        const stageIdx = Math.min(stages.length - 1, Math.floor(elapsed / 0.9));
+        submitLabel.textContent = `Analyzing... ${elapsed.toFixed(1)}s`;
+        setScanOverlay(true, stages[stageIdx], `Elapsed: ${elapsed.toFixed(1)}s`);
+      }, 180);
 
       const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
       const timeoutId = controller ? window.setTimeout(() => controller.abort(), 75000) : null;
@@ -360,6 +391,7 @@
         if (payload.timings && typeof payload.timings.total_ms === "number") {
           const sec = (payload.timings.total_ms / 1000).toFixed(2);
           submitLabel.textContent = `Done in ${sec}s!`;
+          setScanOverlay(true, "Analysis complete!", `Opening result (${sec}s)...`);
           if (readyHint) {
             readyHint.textContent =
               `Total ${sec}s (detect ${payload.timings.detect_ms}ms, ` +
@@ -381,6 +413,7 @@
       } finally {
         window.clearInterval(timerId);
         if (timeoutId) window.clearTimeout(timeoutId);
+        setScanOverlay(false);
         submitBtn.classList.remove("is-loading");
         submitLabel.textContent = "Analyze Emotion";
         syncSubmitState();

@@ -15,6 +15,7 @@ from flask import (
     url_for,
 )
 
+from backend.services.activity_service import log_user_activity
 from backend.services.auth_service import (
     DuplicateAccountError,
     authenticate_user,
@@ -82,6 +83,13 @@ def register():
                 session.permanent = False
                 session[USER_SESSION_KEY] = user["id"]
                 generate_csrf_token()
+                log_user_activity(
+                    "register",
+                    user_id=user["id"],
+                    status="success",
+                    details=f"Registered account @{user['username']}",
+                    identifier_tried=user["email"],
+                )
                 flash(f"Welcome, {user['full_name']}! Your account has been created.", "success")
                 return redirect(url_for("dashboard.home"))
 
@@ -115,6 +123,13 @@ def login():
                 flash(str(exc), "error")
             else:
                 if user is None:
+                    log_user_activity(
+                        "login_failed",
+                        user_id=None,
+                        status="failed",
+                        details="Invalid username/email or password",
+                        identifier_tried=identifier,
+                    )
                     errors["form"] = "Invalid username/email or password."
                 else:
                     # Regenerate session to guard against session fixation (expires on browser close)
@@ -122,6 +137,13 @@ def login():
                     session.permanent = False
                     session[USER_SESSION_KEY] = user["id"]
                     generate_csrf_token()
+                    log_user_activity(
+                        "login_success",
+                        user_id=user["id"],
+                        status="success",
+                        details=f"Signed in as @{user['username']}",
+                        identifier_tried=identifier,
+                    )
                     flash(f"Welcome back, {user['full_name']}!", "success")
                     if is_safe_redirect_url(next_url):
                         return redirect(next_url)
@@ -138,6 +160,9 @@ def login():
 @auth_bp.post("/logout")
 def logout():
     verify_csrf_token()
+    uid = session.get(USER_SESSION_KEY)
+    if uid is not None:
+        log_user_activity("logout", user_id=int(uid), status="info", details="Signed out")
     session.clear()
     generate_csrf_token()
     flash("You have been signed out safely.", "success")
@@ -210,6 +235,13 @@ def reset_password(token: str):
                 flash(str(exc), "error")
             else:
                 if ok:
+                    log_user_activity(
+                        "password_reset",
+                        user_id=token_info.get("user_id"),
+                        status="success",
+                        details="Password reset using single-use token",
+                        identifier_tried=token_info.get("email"),
+                    )
                     flash("Your password has been updated. Please sign in with your new password.", "success")
                     return redirect(url_for("auth.login"))
                 token_info = None

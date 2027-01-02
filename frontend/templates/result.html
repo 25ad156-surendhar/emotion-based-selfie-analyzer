@@ -277,7 +277,11 @@
       <div style="display: flex; flex-direction: column; gap: 10px;">
         <a href="{{ url_for('assistant.chat_page', from_analysis=analysis.id) }}" class="btn btn-primary btn-block">
           <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-assistant"></use></svg>
-          <span>Get AI Support &amp; Tips</span>
+          <span>AI Emotional Support Assistant</span>
+        </a>
+        <a href="{{ url_for('wellness.wellness_page', emotion=analysis.emotion_name) }}" class="btn btn-secondary btn-block">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-sparkles"></use></svg>
+          <span>Breathing &amp; Music Ideas</span>
         </a>
         <button type="button" class="btn btn-secondary btn-block" data-open-dialog="share-result-dialog">
           <svg class="icon icon-sm" aria-hidden="true"><use href="{{ icons }}#icon-share"></use></svg>
@@ -316,7 +320,30 @@
   </div>
 </div>
 
-<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+<!-- Personalized Suggestions -->
+{% if suggestions %}
+<section class="card" style="margin-top: 22px;" aria-labelledby="result-suggestions-heading">
+  <div class="panel-header">
+    <div>
+      <h3 id="result-suggestions-heading">Personalized Suggestions for {{ analysis.emotion_label or 'Your Session' }}</h3>
+      <p style="font-size: 13.5px; color: var(--text-secondary); margin: 4px 0 0;">
+        Optional everyday ideas tailored to the predicted expression. Remember: visual predictions do not prove confirmed feelings.
+      </p>
+    </div>
+    <a href="{{ url_for('wellness.wellness_page', emotion=analysis.emotion_name) }}" class="btn btn-secondary btn-sm">Open Wellness Studio</a>
+  </div>
+  <div class="suggestions-grid">
+    {% for sug in suggestions %}
+      <article class="suggestion-tile">
+        <strong>{{ sug.title }}</strong>
+        <p>{{ sug.detail }}</p>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<script src="{{ url_for('static', filename='js/charts.js') }}?v=3" defer></script>
 
 <!-- Share Result Card Dialog -->
 {% set share_payload = {
