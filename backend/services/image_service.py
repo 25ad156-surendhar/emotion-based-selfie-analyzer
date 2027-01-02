@@ -21,7 +21,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.datastructures import FileStorage
 from werkzeug.utils import secure_filename
 
@@ -123,6 +123,24 @@ def _read_and_validate_bytes(
 
     if width < 48 or height < 48:
         raise InvalidImageError("Image resolution is too small (minimum 48×48 pixels).")
+
+    # Fix mobile EXIF orientation & downscale huge phone photos for fast OpenCV processing
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img_dec:
+            fixed = ImageOps.exif_transpose(img_dec)
+            if fixed.mode not in ("RGB", "L"):
+                fixed = fixed.convert("RGB")
+            if max(fixed.size) > 1280:
+                fixed.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+            arr = np.array(fixed)
+            if arr.ndim == 2:
+                bgr = cv2.cvtColor(arr, cv2.COLOR_GRAY2BGR)
+            else:
+                bgr = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
+            width, height = fixed.size
+            return bgr, FORMAT_TO_EXT[img_format], FORMAT_TO_MIME[img_format], int(width), int(height)
+    except Exception:
+        pass
 
     buffer = np.frombuffer(raw_bytes, dtype=np.uint8)
     bgr = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
@@ -235,9 +253,16 @@ def process_uploaded_selfie(
     original_path = user_dir / stored_filename
     annotated_path = user_dir / annotated_filename
 
-    original_path.write_bytes(raw_bytes)
+    if len(raw_bytes) > 500 * 1024 or max(width, height) >= 1280:
+        canonical_ext = "jpg"
+        mime_type = "image/jpeg"
+        stored_filename = f"{token}.jpg"
+        original_path = user_dir / stored_filename
+        cv2.imwrite(str(original_path), image_bgr, [cv2.IMWRITE_JPEG_QUALITY, 88])
+    else:
+        original_path.write_bytes(raw_bytes)
     annotated_bgr = _draw_face_annotations(image_bgr, bboxes)
-    cv2.imwrite(str(annotated_path), annotated_bgr, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    cv2.imwrite(str(annotated_path), annotated_bgr, [cv2.IMWRITE_JPEG_QUALITY, 86])
 
     prepared_faces: list[PreparedFace] = []
     img_h, img_w = image_bgr.shape[:2]
