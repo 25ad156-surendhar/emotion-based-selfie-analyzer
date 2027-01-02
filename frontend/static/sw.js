@@ -5,7 +5,7 @@
  * NEVER caches private selfies (/uploads/), PDF reports (/reports/), or APIs (/api/).
  */
 
-const CACHE_NAME = "emotionai-static-v5";
+const CACHE_NAME = "emotionai-static-v6";
 const STATIC_ASSETS = [
   "/static/css/styles.css",
   "/static/css/cinematic.css",

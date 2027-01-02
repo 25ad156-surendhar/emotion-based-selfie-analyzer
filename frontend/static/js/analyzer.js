@@ -431,20 +431,39 @@
       }, 180);
 
       const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-      const timeoutId = controller ? window.setTimeout(() => controller.abort(), 75000) : null;
+      const timeoutId = controller ? window.setTimeout(() => controller.abort(), 110000) : null;
 
       try {
-        const resp = await fetch(form.action, {
-          method: "POST",
-          body: formData,
-          headers: {
-            "X-Requested-With": "fetch",
-            "X-CSRF-Token": csrfToken,
-            Accept: "application/json",
-          },
-          credentials: "same-origin",
-          signal: controller ? controller.signal : undefined,
-        });
+        let resp = null;
+        try {
+          resp = await fetch(form.action, {
+            method: "POST",
+            body: formData,
+            headers: {
+              "X-Requested-With": "fetch",
+              "X-CSRF-Token": csrfToken,
+              Accept: "application/json",
+            },
+            credentials: "same-origin",
+            signal: controller ? controller.signal : undefined,
+          });
+        } catch (firstErr) {
+          // One automatic retry on transient connection drop during a cloud restart
+          if (firstErr && firstErr.name === "AbortError") throw firstErr;
+          setScanOverlay(true, "Reconnecting to server...", "Retrying once automatically...");
+          await new Promise((r) => window.setTimeout(r, 1500));
+          resp = await fetch(form.action, {
+            method: "POST",
+            body: formData,
+            headers: {
+              "X-Requested-With": "fetch",
+              "X-CSRF-Token": csrfToken,
+              Accept: "application/json",
+            },
+            credentials: "same-origin",
+            signal: controller ? controller.signal : undefined,
+          });
+        }
 
         const payload = await resp.json().catch(() => null);
         if (!resp.ok || !payload || !payload.ok) {
