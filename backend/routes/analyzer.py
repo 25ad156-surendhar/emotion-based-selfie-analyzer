@@ -29,6 +29,7 @@ from flask import (
 from backend.services.activity_service import log_user_activity
 from backend.services.analysis_service import (
     get_analysis_for_user,
+    get_analysis_image_filename,
     get_comparison_payload,
     run_model_on_prepared_face,
     save_analysis_to_db,
@@ -94,7 +95,8 @@ def _serve_private_file(user_id: int, filename: str):
     if user_dir not in target_path.parents or not target_path.is_file():
         abort(404)
     response = send_from_directory(str(user_dir), filename, conditional=True)
-    response.headers["Cache-Control"] = "private, max-age=300"
+    # UUID filenames are immutable per analysis, so cache privately on mobile for instant history loads
+    response.headers["Cache-Control"] = "private, max-age=86400, immutable"
     return response
 
 
@@ -269,20 +271,14 @@ def serve_analysis_image(analysis_id: int, variant: str):
 
     user_id = int(g.current_user["id"])
     try:
-        analysis = get_analysis_for_user(analysis_id=analysis_id, user_id=user_id)
+        filename = get_analysis_image_filename(analysis_id=analysis_id, user_id=user_id, variant=variant)
     except DatabaseUnavailableError:
         abort(503)
 
-    if analysis is None:
+    if not filename:
         abort(404)
 
-    filename_map = {
-        "original": analysis["stored_filename"],
-        "annotated": analysis["annotated_filename"],
-        "face": analysis["face_filename"],
-        "gradcam": analysis["gradcam_filename"],
-    }
-    return _serve_private_file(user_id, filename_map[variant])
+    return _serve_private_file(user_id, filename)
 
 
 @analyzer_bp.get("/uploads/<int:analysis_id>/face/<int:face_index>/<string:kind>")

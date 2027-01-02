@@ -706,8 +706,14 @@ EXPRESSION_CUES: dict[str, str] = {
 # ---------------------------------------------------------------------------
 # Database Persistence for Assistant Conversations (Safe Additive Table)
 # ---------------------------------------------------------------------------
+_chat_table_ensured = False
+
+
 def ensure_chat_table() -> None:
-    """Create `assistant_messages` table if missing without altering existing tables."""
+    """Create `assistant_messages` table if missing (runs once per process)."""
+    global _chat_table_ensured
+    if _chat_table_ensured:
+        return
     from backend.services.db import is_postgres
 
     with get_db_cursor(commit=True) as cursor:
@@ -759,6 +765,7 @@ def ensure_chat_table() -> None:
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 """
             )
+    _chat_table_ensured = True
 
 
 def _is_sqlite_active() -> bool:

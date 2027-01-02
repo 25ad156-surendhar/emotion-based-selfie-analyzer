@@ -175,7 +175,42 @@
     });
   }
 
+  function initNavLoadingBar() {
+    const bar = document.createElement("div");
+    bar.className = "nav-loading-bar";
+    bar.setAttribute("aria-hidden", "true");
+    document.body.appendChild(bar);
+
+    document.addEventListener("click", (e) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = e.target.closest && e.target.closest("a[href]");
+      if (!link) return;
+      const href = link.getAttribute("href") || "";
+      if (
+        !href ||
+        href.startsWith("#") ||
+        href.startsWith("javascript:") ||
+        link.target === "_blank" ||
+        link.hasAttribute("download")
+      ) {
+        return;
+      }
+      try {
+        const dest = new URL(link.href, window.location.origin);
+        if (dest.origin === window.location.origin && dest.pathname !== window.location.pathname) {
+          bar.classList.add("is-active");
+        }
+      } catch (_err) {}
+    });
+
+    window.addEventListener("pageshow", () => {
+      bar.classList.remove("is-active");
+      bar.style.width = "";
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    initNavLoadingBar();
     if (!reducedMotion) initScrollChrome();
     initScrollReveals();
     initSpotlightCards();

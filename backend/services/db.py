@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -28,9 +29,11 @@ try:
     import psycopg2
     import psycopg2.extras
     from psycopg2 import Error as PostgresError
+    from psycopg2.pool import ThreadedConnectionPool
 except ImportError:  # pragma: no cover - optional when only SQLite/MySQL is installed locally
     psycopg2 = None
     PostgresError = Exception
+    ThreadedConnectionPool = None
 
 from config import Config
 
@@ -223,6 +226,29 @@ class _PostgresConnectionAdapter:
         self._conn.close()
 
 
+_pg_pool_lock = threading.Lock()
+_pg_pool = None
+_pg_pool_dsn: str | None = None
+
+
+def _get_postgres_pool():
+    global _pg_pool, _pg_pool_dsn
+    if ThreadedConnectionPool is None:
+        return None
+    dsn = Config.DATABASE_URL
+    if not dsn:
+        raise DatabaseUnavailableError("DATABASE_URL is not configured for PostgreSQL.")
+    with _pg_pool_lock:
+        if _pg_pool is not None and _pg_pool_dsn == dsn and not _pg_pool.closed:
+            return _pg_pool
+        kwargs = {"connect_timeout": 10}
+        if "sslmode=" not in dsn.lower():
+            kwargs["sslmode"] = "require"
+        _pg_pool = ThreadedConnectionPool(minconn=1, maxconn=6, dsn=dsn, **kwargs)
+        _pg_pool_dsn = dsn
+        return _pg_pool
+
+
 def connect_postgres_raw():
     """Open a raw psycopg2 connection to Neon / PostgreSQL using `Config.DATABASE_URL`."""
     if psycopg2 is None:
@@ -240,22 +266,51 @@ def connect_postgres_raw():
 
 @contextmanager
 def get_db_connection() -> Iterator:
-    """Open a connection to the configured DB engine with safe rollback & close."""
+    """Open (or borrow from pool) a DB connection with safe rollback & return/close."""
     if is_postgres():
+        pool = _get_postgres_pool()
         raw_conn = None
+        from_pool = False
         try:
-            raw_conn = connect_postgres_raw()
+            if pool is not None:
+                raw_conn = pool.getconn()
+                from_pool = True
+                if raw_conn.closed:
+                    pool.putconn(raw_conn, close=True)
+                    raw_conn = connect_postgres_raw()
+                    from_pool = False
+            else:
+                raw_conn = connect_postgres_raw()
             yield _PostgresConnectionAdapter(raw_conn)
         except PostgresError as exc:
             if raw_conn is not None and not raw_conn.closed:
-                raw_conn.rollback()
+                try:
+                    raw_conn.rollback()
+                except Exception:
+                    pass
+            # Discard broken socket so pool won't hand it out again
+            if pool is not None and raw_conn is not None and from_pool:
+                try:
+                    pool.putconn(raw_conn, close=True)
+                except Exception:
+                    pass
+                raw_conn = None
+                from_pool = False
             raise DatabaseUnavailableError(
                 "Unable to connect to the PostgreSQL (Neon) database. "
                 "Verify your `DATABASE_URL` environment variable."
             ) from exc
         finally:
-            if raw_conn is not None and not raw_conn.closed:
-                raw_conn.close()
+            if raw_conn is not None:
+                if pool is not None and from_pool:
+                    try:
+                        if not raw_conn.closed:
+                            raw_conn.rollback()
+                        pool.putconn(raw_conn, close=bool(raw_conn.closed))
+                    except Exception:
+                        pass
+                elif not raw_conn.closed:
+                    raw_conn.close()
         return
 
     if is_sqlite():

@@ -403,6 +403,31 @@ def save_analysis_to_db(
             cursor.close()
 
 
+def get_analysis_image_filename(analysis_id: int, user_id: int, variant: str) -> str | None:
+    """Fast single-query ownership check returning only the requested image filename."""
+    with get_db_cursor(dictionary=True) as cursor:
+        cursor.execute(
+            """
+            SELECT stored_filename
+            FROM selfie_analyses
+            WHERE id = %s AND user_id = %s
+            LIMIT 1
+            """,
+            (int(analysis_id), int(user_id)),
+        )
+        row = cursor.fetchone()
+    if not row or not row.get("stored_filename"):
+        return None
+    stored = row["stored_filename"]
+    stem = Path(stored).stem
+    return {
+        "original": stored,
+        "annotated": f"{stem}_bbox.jpg",
+        "face": f"{stem}_face.png",
+        "gradcam": f"{stem}_gradcam.png",
+    }.get(variant)
+
+
 def get_analysis_for_user(analysis_id: int, user_id: int) -> dict | None:
     """Fetch a single analysis, its 7-class scores, detected faces, and Grad-CAM state."""
     ensure_feature_schema()

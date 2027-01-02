@@ -1,10 +1,11 @@
 /*
- * EmotionAI Service Worker
- * Caches ONLY public static UI assets for fast mobile loading.
- * NEVER caches private selfies (/uploads/), PDF reports (/reports/), or auth pages.
+ * EmotionAI Service Worker (v3 — Optimized for Fast Mobile Navigation)
+ * Caches ONLY public static UI assets using ignoreSearch so ?v= links hit cache instantly.
+ * Lets HTML pages load natively (no SW wakeup latency on page changes).
+ * NEVER caches private selfies (/uploads/), PDF reports (/reports/), or APIs (/api/).
  */
 
-const CACHE_NAME = "emotionai-static-v2";
+const CACHE_NAME = "emotionai-static-v3";
 const STATIC_ASSETS = [
   "/static/css/styles.css",
   "/static/css/cinematic.css",
@@ -15,6 +16,7 @@ const STATIC_ASSETS = [
   "/static/js/analytics_charts.js",
   "/static/js/compare_chart.js",
   "/static/js/assistant.js",
+  "/static/js/wellness.js",
   "/static/js/share.js",
   "/static/images/icons.svg",
   "/static/images/hero-visual.svg",
@@ -46,32 +48,21 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never cache private or dynamic backend paths
-  if (
-    url.pathname.startsWith("/uploads/") ||
-    url.pathname.startsWith("/reports/") ||
-    url.pathname.startsWith("/api/")
-  ) {
+  // Only intercept public static UI assets & manifest; let HTML/APIs/uploads bypass SW directly
+  if (!url.pathname.startsWith("/static/") && url.pathname !== "/manifest.json") {
     return;
   }
 
-  // Cache-first only for static UI assets
-  if (url.pathname.startsWith("/static/") || url.pathname === "/manifest.json") {
-    event.respondWith(
-      caches.match(req).then((cached) => {
-        if (cached) return cached;
-        return fetch(req).then((resp) => {
-          if (resp && resp.status === 200 && resp.type === "basic") {
-            const copy = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return resp;
-        });
-      })
-    );
-    return;
-  }
-
-  // Network-first for HTML pages
-  event.respondWith(fetch(req));
+  event.respondWith(
+    caches.match(req, { ignoreSearch: true }).then((cached) => {
+      if (cached) return cached;
+      return fetch(req).then((resp) => {
+        if (resp && resp.status === 200 && resp.type === "basic") {
+          const copy = resp.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
+        return resp;
+      });
+    })
+  );
 });

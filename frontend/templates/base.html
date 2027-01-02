@@ -13,15 +13,15 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='images/icon-192.png') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/icon-192.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v=3">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/cinematic.css') }}?v=3">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v=4">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/cinematic.css') }}?v=4">
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
   {% block body %}{% endblock %}
 
-  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/motion.js') }}?v=3" defer></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=4" defer></script>
+  <script src="{{ url_for('static', filename='js/motion.js') }}?v=4" defer></script>
 </body>
 </html>

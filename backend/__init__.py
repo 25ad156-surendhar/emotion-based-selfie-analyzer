@@ -16,7 +16,7 @@ import socket
 import sqlite3
 import threading
 
-from flask import Flask, g, jsonify, render_template, send_from_directory, session
+from flask import Flask, g, jsonify, render_template, request, send_from_directory, session
 
 from backend.routes.activity import activity_bp
 from backend.routes.analyzer import analyzer_bp
@@ -165,6 +165,7 @@ def create_app(config_class: type[Config] | None = None) -> Flask:
         static_folder=str(cfg.STATIC_FOLDER),
     )
     app.config.from_object(cfg)
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 86400 * 7  # 7-day browser caching for static UI assets
     app.permanent_session_lifetime = timedelta(hours=cfg.PERMANENT_SESSION_LIFETIME_HOURS)
 
     # Safely add `user_activity` table & compatibility views without touching existing rows
@@ -201,6 +202,9 @@ def create_app(config_class: type[Config] | None = None) -> Flask:
     def load_logged_in_user():
         g.current_user = None
         g.db_unavailable = False
+        # Skip DB lookup on static assets, manifest, service worker & favicon
+        if request.endpoint in {"static", "favicon", "pwa_manifest", "pwa_service_worker"} or request.path.startswith("/static/"):
+            return
         user_id = session.get(USER_SESSION_KEY)
         if user_id is None:
             return
