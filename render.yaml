@@ -17,6 +17,8 @@ services:
         generateValue: true
       - key: SESSION_COOKIE_SECURE
         value: "true"
+      - key: SESSION_LIFETIME_HOURS
+        value: "168"
       - key: DB_ENGINE
         value: sqlite
       - key: SQLITE_PATH

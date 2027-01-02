@@ -18,12 +18,12 @@
       <h1>Welcome Back</h1>
       <p>
         Sign in to view your genuine emotion analysis history, personal statistics, and
-        account settings backed securely by Flask sessions and MySQL.
+        account settings backed securely by Flask sessions and our database.
       </p>
       <ul class="auth-highlights">
         <li>
           <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-dashboard"></use></svg>
-          <span>Personal dashboard with live MySQL metrics</span>
+          <span>Personal dashboard with live database metrics</span>
         </li>
         <li>
           <svg class="icon" aria-hidden="true"><use href="{{ icons }}#icon-camera"></use></svg>
@@ -109,6 +109,11 @@
           </div>
           <span class="field-error" id="login-password-error" data-error-for="password">{{ errors.get('password', '') }}</span>
         </div>
+
+        <label style="display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-secondary); cursor: pointer;">
+          <input type="checkbox" name="remember_me" value="1" checked style="accent-color: #8b5cf6; width: 16px; height: 16px;">
+          <span>Keep me signed in on this device (even after closing tabs)</span>
+        </label>
 
         <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top: 6px;">
           <span>Login</span>

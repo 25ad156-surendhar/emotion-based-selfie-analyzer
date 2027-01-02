@@ -78,9 +78,9 @@ def register():
             except DatabaseUnavailableError as exc:
                 flash(str(exc), "error")
             else:
-                # Start a fresh session cookie (expires when browser closes)
+                # Start a fresh persistent session cookie so users stay signed in after closing tabs
                 session.clear()
-                session.permanent = False
+                session.permanent = True
                 session[USER_SESSION_KEY] = user["id"]
                 generate_csrf_token()
                 log_user_activity(
@@ -132,9 +132,10 @@ def login():
                     )
                     errors["form"] = "Invalid username/email or password."
                 else:
-                    # Regenerate session to guard against session fixation (expires on browser close)
+                    # Regenerate session to guard against session fixation
+                    remember_me = request.form.get("remember_me") == "1"
                     session.clear()
-                    session.permanent = False
+                    session.permanent = remember_me
                     session[USER_SESSION_KEY] = user["id"]
                     generate_csrf_token()
                     log_user_activity(
